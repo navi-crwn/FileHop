@@ -10,6 +10,8 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 
 
+### Changed
+- install.sh: choose "join an existing HOP hub" or "install the HOP hub with FileHop" (and pick other apps); --hub standalone is not offered any more and says what to use instead. FileHop adds itself at the hub with php artisan hop:app-add (no more tinker lines or hand-edited hub .env) and joins family.list; before an install that ran on its own joins, it says what changes for sign-in and copies the database (INST-06, INST-08, INST-09). update.sh keeps a standalone install running and offers to join a hub; uninstall.sh takes FileHop off the hub (INST-13).
 
 ### Added
 
