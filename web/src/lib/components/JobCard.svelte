@@ -6,6 +6,7 @@
   import { fmtSize } from '../util/format';
   import { looksLikePages } from '../core/pages';
   import { account } from '../account.svelte';
+  import { errorInfo } from '../core/errors';
   import { canSaveToPixelHop, saveToPixelHop, saveErrorKey } from '../core/pixelhop';
 
   interface Props {
@@ -76,20 +77,9 @@
     };
   });
 
-  const errorKey = $derived(    job.error ? job.error.split(':')[0].replace(/[^a-z_]/gi, '') : ''
-  );
-  const errText = $derived.by(() => {
-    if (!job.error) return '';
-      const known = ['cannot_decode', 'avif_not_supported', 'encoder_missing', 'bad_page_selection',
-        'archive_too_big', 'archive_ratio', 'archive_unsafe_path', 'archive_bad_zip', 'archive_damaged',
-        'json_parse', 'csv_parse', 'yaml_parse', 'unsupported_action', 'worker_crash',
-        'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory'];
-    if (known.includes(errorKey)) {
-      const key = errorKey === 'unsupported_action' ? 'err.unsupported' : `err.${errorKey}`;
-      return i18n.t(key);
-    }
-    return job.error;
-  });
+  // never a raw code or a library's own sentence: see core/errors.ts
+  const err = $derived(errorInfo(job.error, job.det.category, job.name));
+  const errText = $derived(err.key ? i18n.t(err.key) : '');
 
   const saving = $derived.by(() => {
     if (!job.result || isHash(job.action)) return null;
@@ -284,6 +274,9 @@
       {/if}
     {:else if job.status === 'error'}
       <p class="err"><Icon name="alert" size={15} /><span>{errText}</span></p>
+      {#if err.detail}
+        <details class="err-detail"><summary>{i18n.t('err.details')}</summary><code>{err.detail}</code></details>
+      {/if}
     {/if}
     {#if retryBlocked}
       <p class="wait" id="retry-wait-{job.id}">{i18n.t('job.retry_wait')}</p>
@@ -339,5 +332,8 @@
     word-break: break-word;
   }
   .merge-list strong { color: var(--text); font-weight: 600; }
+  .err-detail { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .err-detail summary { cursor: pointer; }
+  .err-detail code { display: block; margin-top: 4px; word-break: break-word; white-space: pre-wrap; }
   .wait { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 </style>

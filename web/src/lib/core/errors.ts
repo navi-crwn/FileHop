@@ -1,0 +1,46 @@
+/* What a failed card says. The engines throw short codes (`yaml_parse:…`, `archive_bad_zip`),
+   and the libraries they call throw English sentences of their own ("Invalid PDF structure").
+   Neither is shown as it is: every code maps to a sentence in the dictionary, anything else
+   becomes a plain sentence chosen from what the file is, and the original text is kept only as
+   a detail the card can tuck away. tools/check-i18n.mjs checks that every key named here exists. */
+
+/** codes that have their own sentence, `err.<code>` */
+export const KNOWN_ERRORS = [
+  'cannot_decode', 'avif_not_supported', 'encoder_missing', 'bad_page_selection',
+  'archive_too_big', 'archive_ratio', 'archive_unsafe_path', 'archive_bad_zip', 'archive_damaged',
+  'json_parse', 'csv_parse', 'yaml_parse', 'worker_crash', 'raw_no_preview',
+  'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory'
+] as const;
+
+/** codes that share another code's sentence */
+const ALIASES: Record<string, string> = {
+  unsupported_action: 'err.unsupported',
+  unsupported_target: 'err.unsupported',
+  unsupported_source: 'err.unsupported',
+  list_unsupported: 'err.unsupported',
+  hash_unsupported: 'err.unsupported',
+  empty_image: 'err.cannot_decode'
+};
+
+/** every key errorInfo can return, for the i18n check */
+export const ERROR_KEYS = [
+  ...KNOWN_ERRORS.map(c => `err.${c}`),
+  'err.unsupported', 'err.generic'
+];
+
+export interface ErrorInfo {
+  /** dictionary key of the sentence to show */
+  key: string;
+  /** the original text, for a "technical details" fold; empty when the sentence says it all */
+  detail: string;
+}
+
+export function errorInfo(error: string | undefined, category: string, fileName = ''): ErrorInfo {
+  if (!error) return { key: '', detail: '' };
+  const colon = error.indexOf(':');
+  const head = (colon >= 0 ? error.slice(0, colon) : error).replace(/[^a-z0-9_]/gi, '');
+  const rest = colon >= 0 ? error.slice(colon + 1).trim() : '';
+  if ((KNOWN_ERRORS as readonly string[]).includes(head)) return { key: `err.${head}`, detail: '' };
+  if (head in ALIASES) return { key: ALIASES[head], detail: '' };
+  return { key: 'err.generic', detail: error === head ? error : rest || error };
+}

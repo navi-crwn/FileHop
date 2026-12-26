@@ -344,5 +344,8 @@
   "hint.image_gif": "One frame, up to 256 colours. An animated file keeps only its first picture.",
   "hint.image_pdf": "One page, the picture fitted to A4.",
   "note.raw_preview": "preview stored in the RAW file",
-  "licenses.lgpl": "libheif, which reads HEIC, is LGPL-3.0. It is a separate file next to the page, unchanged, so it can be replaced. HEIC is only read, never written."
+  "licenses.lgpl": "libheif, which reads HEIC, is LGPL-3.0. It is a separate file next to the page, unchanged, so it can be replaced. HEIC is only read, never written.",
+  "err.yaml_parse": "That file is not valid YAML. Check the indentation and the colons, then try again.",
+  "err.generic": "FileHop could not convert this file. Try another format, or check that the file opens on your device.",
+  "err.details": "Technical details"
 }

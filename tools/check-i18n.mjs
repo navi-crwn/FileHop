@@ -1,7 +1,7 @@
 // Checks every locale against English: same keys, no duplicates, no empty values,
 // and every {placeholder} present in both. Exits 1 on the first broken file so CI
 // can gate a merge on it. Run with: node tools/check-i18n.mjs
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 
 const dir = new URL('../web/src/lib/i18n/', import.meta.url);
 const files = readdirSync(dir).filter(f => f.endsWith('.json'));
@@ -52,6 +52,29 @@ if (absent.length) {
 if (present.includes('ar') || present.some(c => c.startsWith('ar'))) {
   failed = true;
   console.error('✗ Arabic is not part of the family language set');
+}
+
+// Keys the code asks for must exist in English, or the card shows the raw key. That covers every
+// literal t('…') in the sources and every key core/errors.ts can return (built from codes, so a
+// plain search would miss them: `err.yaml_parse` was shown raw for that reason).
+const src = new URL('../web/src/', import.meta.url);
+const walk = (u) => readdirSync(u).flatMap(n => {
+  const c = new URL(n, u);
+  return statSync(c).isDirectory() ? walk(new URL(n + '/', u)) : [c];
+});
+const used = new Set();
+for (const f of walk(src).filter(u => /\.(ts|svelte)$/.test(u.pathname))) {
+  for (const m of readFileSync(f, 'utf8').matchAll(/\bt\(\s*'([a-z0-9_]+\.[a-z0-9_.]*[a-z0-9_])'(?!\s*\+)/gi)) used.add(m[1]);
+}
+const errSrc = readFileSync(new URL('lib/core/errors.ts', src), 'utf8');
+const codes = errSrc.match(/KNOWN_ERRORS = \[([\s\S]*?)\]/)?.[1] ?? '';
+for (const m of codes.matchAll(/'([a-z0-9_]+)'/g)) used.add(`err.${m[1]}`);
+const extraKeys = errSrc.match(/ERROR_KEYS = \[([\s\S]*?)\];/)?.[1] ?? '';
+for (const m of extraKeys.matchAll(/'(err\.[a-z0-9_]+)'/g)) used.add(m[1]);
+const unknown = [...used].filter(k => !(k in base));
+if (unknown.length) {
+  failed = true;
+  console.error(`✗ used in the code but not in en.json: ${unknown.join(', ')}`);
 }
 
 process.exit(failed ? 1 : 0);
