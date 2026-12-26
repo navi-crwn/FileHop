@@ -363,5 +363,8 @@
   "merge.need_two": "Add one more PDF to merge.",
   "job.choose_pdf": "Choose what to do with this PDF.",
   "job.choose_pdf_many": "Choose what to do with this PDF, or join all PDFs with the Merge button above.",
-  "job.merge_here": "Part of the merge above."
+  "job.merge_here": "Part of the merge above.",
+  "job.again": "Also convert to:",
+  "job.pages": "{n} pages",
+  "job.entries": "{n} items inside"
 }

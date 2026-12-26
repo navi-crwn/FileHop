@@ -172,6 +172,27 @@ export class Queue {
     this.deps.onChange();
   }
 
+  /** Convert a finished file again to another target: a new card right under it, so the
+      first result stays where it is and the file does not have to be added again. */
+  again(job: Job, action: ActionId): Job | undefined {
+    if (job.status !== 'done' || action === 'pdf:merge' || !actionDef(action)) return undefined;
+    const copy = $state<Job>({
+      id: `job-${++seq}-${Date.now().toString(36)}`,
+      file: job.file,
+      name: job.name,
+      size: job.size,
+      det: job.det,
+      action,
+      opts: defaultOpts(action),
+      status: 'queued',
+      progress: 0
+    });
+    const i = this.jobs.indexOf(job);
+    this.jobs.splice(i + 1, 0, copy);
+    this.deps.onChange();
+    return copy;
+  }
+
   setOpt(job: Job, key: string, value: number | string): void {
     if (job.status === 'running') return;
     job.opts = { ...job.opts, [key]: value };

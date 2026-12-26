@@ -1286,3 +1286,23 @@ test('Don\'t merge puts the waiting PDFs back to nothing chosen', async () => {
   assert.deepEqual(jobs.map(j => j.action), ['none', 'none']);
   assert.equal(q.mergeOrder().length, 0);
 });
+
+test('a finished card names its output file and keeps the format choices for another conversion', async () => {
+  const pool = new Pool();
+  const q = new Queue(pool, { onChange: () => {} });
+  const [job] = await q.add([new File([PNG_1PX], 'photo.png')]);
+  q.setAction(job, 'image:webp');
+  const run = q.runOne(job);
+  pool.calls[0].resolve({ blob: new Blob([new Uint8Array([1, 2])], { type: 'image/webp' }), name: 'photo.webp', size: 2, saving: 0.3 });
+  await run;
+  const { body } = render(JobCard, { props: { job, pdfCount: 0, onAction() {}, onAgain() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {} } });
+  assert.ok(body.includes('photo.webp'), 'the output file name is shown');
+  assert.ok(body.includes(en['job.again']) && body.includes('>JPEG<'), 'other formats are still offered');
+  const copy = q.again(job, 'image:jpeg');
+  assert.equal(q.jobs.length, 2);
+  assert.equal(q.jobs[1], copy, 'the new card sits right under the first');
+  assert.equal(copy.status, 'queued');
+  assert.equal(job.status, 'done', 'the first result is kept');
+  assert.equal(job.result.name, 'photo.webp');
+  assert.equal(q.again(job, 'pdf:merge'), undefined, 'merge is never a per-file conversion');
+});

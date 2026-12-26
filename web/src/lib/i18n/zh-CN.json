@@ -363,5 +363,8 @@
   "merge.need_two": "再添加一个 PDF 才能合并。",
   "job.choose_pdf": "选择要对这个 PDF 做什么。",
   "job.choose_pdf_many": "选择要对这个 PDF 做什么，或用上方的合并按钮把所有 PDF 合在一起。",
-  "job.merge_here": "属于上方的合并。"
+  "job.merge_here": "属于上方的合并。",
+  "job.again": "同时转换为：",
+  "job.pages": "{n} 页",
+  "job.entries": "内含 {n} 项"
 }

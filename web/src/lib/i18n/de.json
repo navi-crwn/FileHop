@@ -363,5 +363,8 @@
   "merge.need_two": "Füge noch ein PDF hinzu, um zusammenzufügen.",
   "job.choose_pdf": "Wähle, was mit diesem PDF geschehen soll.",
   "job.choose_pdf_many": "Wähle, was mit diesem PDF geschehen soll, oder füge alle PDFs oben mit „Zusammenfügen“ zusammen.",
-  "job.merge_here": "Teil des Zusammenfügens oben."
+  "job.merge_here": "Teil des Zusammenfügens oben.",
+  "job.again": "Auch umwandeln in:",
+  "job.pages": "{n} Seiten",
+  "job.entries": "{n} Einträge darin"
 }

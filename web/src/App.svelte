@@ -740,6 +740,7 @@
                   mergeBusy={mergeCarrier(queue.jobs)?.status === 'running'}
                   mergeNames={job.action === 'pdf:merge' && !isAbsorbed(job, queue.jobs) ? mergeMembers(queue.jobs).map(j => j.name) : []}
                   onAction={(id) => handleAction(job, id)}
+                  onAgain={(id) => { queue.again(job, id); bump(); }}
                   onOpt={(k, v) => handleOpt(job, k, v)}
                   onRun={() => runOne(job)}
                   onCancel={() => { queue.cancel(job); bump(); }}

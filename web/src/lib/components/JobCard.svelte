@@ -20,6 +20,8 @@
     /** when this card carries the merge: the names of the PDFs it will join, in queue order */
     mergeNames?: string[];
     onAction: (id: Job['action']) => void;
+    /** a finished card: convert the same file again to another target (a new card) */
+    onAgain?: (id: Job['action']) => void;
     onOpt: (key: string, value: number | string) => void;
     onRun: () => void;
     onCancel: () => void;
@@ -27,7 +29,7 @@
     onDownload: () => void;
   }
 
-  let { job, pdfCount, absorbed = false, mergeBusy = false, mergeNames = [], onAction, onOpt, onRun, onCancel, onRemove, onDownload }: Props = $props();
+  let { job, pdfCount, absorbed = false, mergeBusy = false, mergeNames = [], onAction, onAgain, onOpt, onRun, onCancel, onRemove, onDownload }: Props = $props();
 
   // Save to PixelHop: the one place a result leaves the browser, so it asks first and says so.
   let px = $state<'idle' | 'confirm' | 'sending' | 'done' | 'error'>('idle');
@@ -255,14 +257,17 @@
       <div class="bar"><i style="width:{Math.round(job.progress * 100)}%"></i></div>
     {:else if job.status === 'done' && job.result}
       <div class="result">
+        {#if !isHash(job.action) && job.result.name}
+          <span class="out-name" title={job.result.name}><Icon name="download" size={13} />{job.result.name}</span>
+        {/if}
         <span class="badge ok">{fmtSize(job.result.size)}</span>
         {#if saving}<span class="muted">{saving}</span>{/if}
-        {#if job.result.pages}<span class="muted">{job.result.pages} pages</span>{/if}
+        {#if job.result.pages}<span class="muted">{i18n.t('job.pages', { n: job.result.pages })}</span>{/if}
         {#if job.result.hash}
           <code class="hash">{job.result.hash}</code>
         {/if}
         {#if job.result.listing?.length}
-          <span class="muted">{job.result.listing.length} entries</span>
+          <span class="muted">{i18n.t('job.entries', { n: job.result.listing.length })}</span>
         {/if}
       </div>
       {#if account.signedIn && account.pixelhop && canSaveToPixelHop(job.result, account.pixelhop.max)}
@@ -286,6 +291,17 @@
               <button class="mini" type="button" onclick={() => (px = 'confirm')}>{i18n.t('job.retry')}</button>
             </span>
           {/if}
+        </div>
+      {/if}
+      {#if onAgain && targets.length > 1 && job.action !== 'pdf:merge'}
+        <div class="targets again" role="group" aria-label={i18n.t('job.again')}>
+          <span class="small muted again-label">{i18n.t('job.again')}</span>
+          {#each targets.filter(t => t !== job.action) as t (t)}
+            {@const td = actionDef(t)}
+            {#if td}
+              <button type="button" class="chip" onclick={() => onAgain?.(t)}>{actionLabel(td)}</button>
+            {/if}
+          {/each}
         </div>
       {/if}
     {:else if job.status === 'error'}
@@ -350,6 +366,9 @@
     word-break: break-word;
   }
   .merge-list strong { color: var(--text); font-weight: 600; }
+  .out-name { display: inline-flex; align-items: center; gap: 5px; font: 600 12.5px var(--mono); color: var(--text); min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .again { margin-top: 10px; align-items: center; }
+  .again-label { margin-right: 2px; }
   .mismatch-note { margin: 2px 0 0; max-width: 60ch; }
   .err-detail { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .err-detail summary { cursor: pointer; }

@@ -5,8 +5,11 @@ What changed in FileHop, written for the people who use it. The format follows [
 ## [Unreleased]
 
 
+
+
 ### Added
 
+- **Cards, convert again.** A finished card keeps the other formats under "Also convert to:". Picking one adds a new card for the same file right under it, and the first result stays downloadable. Reason: converting one file to a second format meant removing it and adding it again.
 - **Images, iPhone photos (HEIC).** A HEIC or HEIF photo can now be converted to JPEG, PNG, WebP and the other image formats in Chrome, Edge and Firefox, not only in Safari. FileHop only reads HEIC, it never writes it. The small reader program is downloaded the first time you drop such a photo and is then kept by the browser. Reason: photos from an iPhone were the most common file people could not convert.
 - **Images, JPEG XL.** JPEG XL files can be opened and converted, and any image can be saved as JPEG XL with the quality slider. Reason: JPEG XL gives smaller files than JPEG at the same quality, but most browsers cannot read it.
 - **Images, camera RAW.** RAW files from cameras (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW) can be converted to JPEG, PNG, WebP and the rest. FileHop takes the JPEG preview that the camera stored inside the file and turns it the right way up. It does not develop the sensor data, and the card says "preview stored in the RAW file" so the result is not mistaken for a full development. Some cameras store a preview smaller than the photo (Sony about 1616 pixels wide). Reason: it is the quick way to get a usable picture out of a RAW file without special software.
@@ -16,6 +19,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Changed
 
+- **Cards, result line.** A finished card now shows the name of the file you will download (for example photo.webp) next to its size, and "pages" and "entries" are translated ("3 pages", "12 items inside"). Reason: the result said only "2.4 KB, 31% smaller", so it was not clear what came out.
 - **PDF, Merge.** Merge is no longer a button on each PDF card. With two or more PDFs in the list, the PDF group shows one button, "Merge 3 PDFs into one". It opens the merge order, where you drag the files (or use the arrows) into the order the pages should come out, then press "Merge 3 PDFs" or "Don't merge". A dropped PDF now starts with nothing chosen and says "Choose what to do with this PDF"; Convert all leaves it alone until you pick something. Reason: choosing Merge on one card failed with "needs at least two PDFs" while the other PDFs were quietly split into ZIP files, because every PDF started on Split.
 - **Cards, type check.** The badge "Name ≠ content" is now "Type doesn't match name", and a line under the file name says what the name claims and what the file really is (for example: the name ends in .TXT, but the file inside is PNG). Reason: the symbol did not explain itself, and the explanation was only in a tooltip that phones never show.
 
