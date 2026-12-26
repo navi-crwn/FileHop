@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh |
 |---|---|---|
 | 图片 | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
 | PDF | PDF | 合并、拆分（ZIP）、旋转、选取页面、页面 → PNG/JPEG（ZIP）、文档信息（JSON） |
-| 数据 | CSV, TSV, JSON, YAML | CSV, TSV, JSON, YAML |
+| 数据 | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | 文本 | Markdown, HTML, 纯文本 | HTML, Markdown, 纯文本 |
 | 压缩包 | ZIP, TAR, GZIP | ZIP（重新打包）、GZIP、文件列表（JSON） |
 | 任何文件 | 任意文件 | SHA-256, BLAKE3, MD5 |
@@ -104,7 +104,7 @@ web/src/App.svelte (queue UI)
                └── convert.worker.ts              runJob() → engines
                      ├── run/image.ts              canvas + createImageBitmap + pdf-lib, plus libheif / libjxl / UTIF (WebAssembly, on demand) and gifenc
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
-                     ├── run/data.ts               papaparse / yaml, one table model
+                     ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
                      ├── run/archive.ts            fflate + a ustar reader
                      └── run/hash.ts               hash-wasm, 8 MB chunks
@@ -125,7 +125,7 @@ internal/hop         HOP App Protocol v1, the same as NoteHop's
 
 ## 安全、许可证与历史
 
-请私下报告安全漏洞：[SECURITY.md](SECURITY.md)。FileHop 采用 MIT 许可证（[LICENSE](LICENSE)）。所用的库：`pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（经由 jSquash，Apache-2.0）· `utif2` MIT · `gifenc` MIT · Svelte MIT · 字体 SIL OFL 1.1。不包含任何 GPL 或 AGPL 引擎；libheif（LGPL）作为独立且未修改的文件随附，可以替换。什么时候改了什么：[CHANGELOG.md](CHANGELOG.md)。
+请私下报告安全漏洞：[SECURITY.md](SECURITY.md)。FileHop 采用 MIT 许可证（[LICENSE](LICENSE)）。所用的库：`pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（经由 jSquash，Apache-2.0）· `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · 字体 SIL OFL 1.1。不包含任何 GPL 或 AGPL 引擎；libheif（LGPL）作为独立且未修改的文件随附，可以替换。什么时候改了什么：[CHANGELOG.md](CHANGELOG.md)。
 
 ## 自行托管
 

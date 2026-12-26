@@ -1314,7 +1314,11 @@ test('a failed card never shows a raw error code: every code maps to a sentence 
 test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {
   assert.equal(errors.errorInfo('Invalid PDF structure.', 'pdf').key, 'err.pdf_damaged');
   assert.equal(errors.errorInfo('Input document to `PDFDocument.load` is encrypted.', 'pdf').key, 'err.pdf_encrypted');
-  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'doc.xlsx').key, 'err.office_unsupported');
+  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'doc.docx').key, 'err.office_unsupported');
+  // Excel workbooks are read now: their own two sentences, never "Office is not supported"
+  assert.equal(errors.errorInfo('xlsx_read:bad', 'data', 'doc.xlsx').key, 'err.xlsx_read');
+  assert.equal(errors.errorInfo('xlsx_too_big', 'data', 'doc.xlsx').key, 'err.xlsx_too_big');
+  assert.equal((await detect.detectFile(new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])], 'doc.xlsx'))).category, 'data');
   assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'real.zip').key, 'err.archive_bad_zip');
   // an .xlsx is a ZIP inside: that is not a lying name
   const ZIP_EMPTY = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
