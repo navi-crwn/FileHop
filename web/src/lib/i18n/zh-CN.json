@@ -177,7 +177,7 @@
   "err.archive_too_big": "压缩包展开后超过 1 GB（单个文件超过 512 MB），超出单个标签页应有的容量。",
   "err.archive_ratio": "压缩包的膨胀率异常，已在占满内存之前停止。",
   "err.json_parse": "该文件不是有效的 JSON。",
-  "err.merge_needs_two": "合并至少需要队列中有两个 PDF。",
+  "err.merge_needs_two": "合并需要两个或更多 PDF。请再添加一个 PDF，或为这个 PDF 选择其他操作。",
   "err.csv_parse": "该文件无法作为表格读取。",
   "err.unsupported": "该转换尚不可用。",
   "err.worker_crash": "worker 意外停止。文件可能对这台设备来说太大了。",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "文件名看起来是另一种类型，但内容其实是 {label}。FileHop 以内容为准。",
   "err.pdf_damaged": "这个 PDF 已损坏，或者其实不是 PDF。请在设备上打开并重新另存为 PDF，然后再试一次。",
   "err.pdf_encrypted": "这个 PDF 有密码保护，FileHop 无法修改它。请先在 PDF 应用中移除密码。",
-  "err.office_unsupported": "暂不支持 Office 文档（.xlsx、.docx、.pptx 等）。请在表格软件中把工作表另存为 CSV，再把 CSV 拖到这里。"
+  "err.office_unsupported": "暂不支持 Office 文档（.xlsx、.docx、.pptx 等）。请在表格软件中把工作表另存为 CSV，再把 CSV 拖到这里。",
+  "merge.start": "把 {n} 个 PDF 合并成一个",
+  "merge.start_hint": "或者在下面为每个 PDF 单独选择操作。",
+  "merge.title": "合并顺序（{n} 个 PDF）",
+  "merge.order_hint": "拖动文件或使用箭头调整。页面会按这个顺序排列。",
+  "merge.up": "上移 {name}",
+  "merge.down": "下移 {name}",
+  "merge.run": "合并 {n} 个 PDF",
+  "merge.stop": "不合并",
+  "merge.need_two": "再添加一个 PDF 才能合并。",
+  "job.choose_pdf": "选择要对这个 PDF 做什么。",
+  "job.choose_pdf_many": "选择要对这个 PDF 做什么，或用上方的合并按钮把所有 PDF 合在一起。",
+  "job.merge_here": "属于上方的合并。"
 }

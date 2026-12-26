@@ -177,7 +177,7 @@
   "err.archive_too_big": "L'archive dépasse 1 Go une fois décompressée (ou 512 Mo pour un fichier), plus qu'un onglet ne devrait contenir.",
   "err.archive_ratio": "L'archive se déploie bien trop pour sa taille, elle a donc été arrêtée avant de remplir la mémoire.",
   "err.json_parse": "Ce fichier n'est pas du JSON valide.",
-  "err.merge_needs_two": "La fusion demande au moins deux PDF dans la file.",
+  "err.merge_needs_two": "La fusion demande au moins deux PDF. Ajoutez un autre PDF, ou choisissez une autre action pour celui-ci.",
   "err.csv_parse": "Ce fichier n'a pas pu être lu comme un tableau.",
   "err.unsupported": "Cette conversion n'existe pas encore.",
   "err.worker_crash": "Le worker s'est arrêté brutalement. Le fichier est peut-être trop gros pour cet appareil.",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "Le nom laisse penser à un autre type, mais le contenu est du {label}. FileHop se fie au contenu.",
   "err.pdf_damaged": "Ce PDF est endommagé ou n’est pas vraiment un PDF. Ouvrez-le sur votre appareil, enregistrez-le de nouveau en PDF, puis réessayez.",
   "err.pdf_encrypted": "Ce PDF est protégé par un mot de passe, FileHop ne peut donc pas le modifier. Retirez d’abord le mot de passe dans votre application PDF.",
-  "err.office_unsupported": "Les documents Office (.xlsx, .docx, .pptx, etc.) ne sont pas encore pris en charge. Enregistrez la feuille en CSV dans votre tableur, puis déposez le CSV ici."
+  "err.office_unsupported": "Les documents Office (.xlsx, .docx, .pptx, etc.) ne sont pas encore pris en charge. Enregistrez la feuille en CSV dans votre tableur, puis déposez le CSV ici.",
+  "merge.start": "Fusionner {n} PDF en un seul",
+  "merge.start_hint": "Ou choisissez une action pour chaque PDF ci-dessous.",
+  "merge.title": "Ordre de fusion ({n} PDF)",
+  "merge.order_hint": "Faites glisser les fichiers ou utilisez les flèches. Les pages sortent dans cet ordre.",
+  "merge.up": "Monter {name}",
+  "merge.down": "Descendre {name}",
+  "merge.run": "Fusionner {n} PDF",
+  "merge.stop": "Ne pas fusionner",
+  "merge.need_two": "Ajoutez un autre PDF pour fusionner.",
+  "job.choose_pdf": "Choisissez quoi faire de ce PDF.",
+  "job.choose_pdf_many": "Choisissez quoi faire de ce PDF, ou réunissez tous les PDF avec le bouton Fusionner ci-dessus.",
+  "job.merge_here": "Fait partie de la fusion ci-dessus."
 }

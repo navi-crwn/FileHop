@@ -177,7 +177,7 @@
   "err.archive_too_big": "圧縮ファイルが 1 GB（1 ファイルなら 512 MB）を超えて展開されます。1 つのタブが持つ量を超えています。",
   "err.archive_ratio": "圧縮ファイルの膨張率が異常なので、メモリを埋める前に止めました。",
   "err.json_parse": "そのファイルは有効な JSON ではありません。",
-  "err.merge_needs_two": "結合にはキューに 2 つ以上の PDF が必要です。",
+  "err.merge_needs_two": "結合には 2 つ以上の PDF が必要です。PDF を追加するか、この PDF に別の操作を選んでください。",
   "err.csv_parse": "そのファイルは表として読めませんでした。",
   "err.unsupported": "その変換はまだありません。",
   "err.worker_crash": "worker が予期せず停止しました。このデバイスにはファイルが大きすぎるのかもしれません。",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "名前からは別の形式に見えますが、中身は {label} です。FileHop は中身を基準にします。",
   "err.pdf_damaged": "この PDF は壊れているか、実際には PDF ではありません。端末で開いて PDF として保存し直してから、もう一度お試しください。",
   "err.pdf_encrypted": "この PDF はパスワードで保護されているため、FileHop では変更できません。先に PDF アプリでパスワードを解除してください。",
-  "err.office_unsupported": "Office 文書（.xlsx、.docx、.pptx など）にはまだ対応していません。表計算アプリでシートを CSV として保存し、その CSV をここにドロップしてください。"
+  "err.office_unsupported": "Office 文書（.xlsx、.docx、.pptx など）にはまだ対応していません。表計算アプリでシートを CSV として保存し、その CSV をここにドロップしてください。",
+  "merge.start": "{n} 個の PDF を 1 つに結合",
+  "merge.start_hint": "または、下の PDF ごとに操作を選んでください。",
+  "merge.title": "結合の順番（PDF {n} 個）",
+  "merge.order_hint": "ファイルをドラッグするか矢印で並べ替えます。ページはこの順番で並びます。",
+  "merge.up": "{name} を上へ",
+  "merge.down": "{name} を下へ",
+  "merge.run": "{n} 個の PDF を結合",
+  "merge.stop": "結合しない",
+  "merge.need_two": "結合するには PDF をもう 1 つ追加してください。",
+  "job.choose_pdf": "この PDF をどうするか選んでください。",
+  "job.choose_pdf_many": "この PDF をどうするか選ぶか、上の結合ボタンですべての PDF をまとめてください。",
+  "job.merge_here": "上の結合に含まれます。"
 }

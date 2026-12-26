@@ -177,7 +177,7 @@
   "err.archive_too_big": "El archivo se expande más allá de 1 GB (o 512 MB para un solo archivo), más de lo que debería contener una pestaña.",
   "err.archive_ratio": "El comprimido se expande demasiado para su tamaño, así que se detuvo antes de llenar la memoria.",
   "err.json_parse": "Ese archivo no es JSON válido.",
-  "err.merge_needs_two": "Unir necesita al menos dos PDF en la cola.",
+  "err.merge_needs_two": "Para unir hacen falta dos o más PDF. Añade otro PDF o elige otra acción para este.",
   "err.csv_parse": "Ese archivo no se pudo leer como tabla.",
   "err.unsupported": "Esa conversión aún no existe.",
   "err.worker_crash": "El worker se detuvo de golpe. Puede que el archivo sea demasiado grande para este dispositivo.",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "El nombre sugiere otro tipo, pero el archivo es en realidad {label}. FileHop se guía por el contenido.",
   "err.pdf_damaged": "Este PDF está dañado o no es realmente un PDF. Ábrelo en tu dispositivo, guárdalo de nuevo como PDF y vuelve a intentarlo.",
   "err.pdf_encrypted": "Este PDF está protegido con contraseña, así que FileHop no puede cambiarlo. Quita primero la contraseña en tu aplicación de PDF.",
-  "err.office_unsupported": "Los documentos de Office (.xlsx, .docx, .pptx y similares) aún no son compatibles. Guarda la hoja como CSV en tu aplicación de hojas de cálculo y suelta aquí el CSV."
+  "err.office_unsupported": "Los documentos de Office (.xlsx, .docx, .pptx y similares) aún no son compatibles. Guarda la hoja como CSV en tu aplicación de hojas de cálculo y suelta aquí el CSV.",
+  "merge.start": "Unir {n} PDF en uno",
+  "merge.start_hint": "O elige una acción para cada PDF de abajo.",
+  "merge.title": "Orden de unión ({n} PDF)",
+  "merge.order_hint": "Arrastra los archivos o usa las flechas. Las páginas saldrán en este orden.",
+  "merge.up": "Subir {name}",
+  "merge.down": "Bajar {name}",
+  "merge.run": "Unir {n} PDF",
+  "merge.stop": "No unir",
+  "merge.need_two": "Añade un PDF más para poder unir.",
+  "job.choose_pdf": "Elige qué hacer con este PDF.",
+  "job.choose_pdf_many": "Elige qué hacer con este PDF, o une todos los PDF con el botón Unir de arriba.",
+  "job.merge_here": "Forma parte de la unión de arriba."
 }

@@ -120,11 +120,23 @@ export function isAbsorbed(job: Job, jobs: Job[]): boolean {
   return !!carrier && carrier.id !== job.id;
 }
 
+/** The targets a single card offers. Merge joins several PDFs, so it is a queue-level
+    action (the "Merge N PDFs into one" button of the PDF group), never a chip on one card. */
+export function cardTargets(cat: Category, ext: string): ActionId[] {
+  return targetsFor(cat, ext).filter(id => id !== 'pdf:merge');
+}
+
+/** True when the card has a target to run; 'none' waits for the person to choose. */
+export function hasTarget(job: Job): boolean {
+  return job.action !== 'none';
+}
+
 /** Default action picked when a file lands: the first sensible one, never a no-op
-    and never one that cannot work alone. A single PDF cannot be merged, so PDFs
-    start on Split; Merge is a deliberate choice from the card or the group chip. */
+    and never one that cannot work alone. Every PDF action changes the document in
+    a different way (split, rotate, merge…), so a PDF starts with nothing chosen and
+    Convert all leaves it alone until the person picks one. */
 export function defaultActionFor(cat: Category, ext: string): ActionId {
-  if (cat === 'pdf') return 'pdf:split';
+  if (cat === 'pdf') return 'none';
   const t = targetsFor(cat, ext);
   return t[0] ?? 'hash:sha256';
 }

@@ -1,6 +1,6 @@
 import { Pool } from '../core/pool';
 import { detectFile, baseName } from '../core/detect';
-import { actionDef, defaultActionFor, defaultOpts, isHash, mergeCarrier, mergeMembers } from '../core/actions';
+import { actionDef, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers } from '../core/actions';
 import type { ActionId, Job, JobResult } from '../core/types';
 
 /* The queue is the app's only state. `jobs` is a $state array of $state jobs,
@@ -123,6 +123,55 @@ export class Queue {
     this.deps.onChange();
   }
 
+  /** "Merge N PDFs into one": every PDF that is not busy joins the merge, in queue order */
+  startMerge(): void {
+    for (const j of this.mergeCandidates()) {
+      j.action = 'pdf:merge';
+      j.opts = {};
+      this.resetIfFinished(j);
+    }
+    this.deps.onChange();
+  }
+
+  /** PDFs the merge button would join: waiting, failed or stopped ones, not finished or busy ones */
+  mergeCandidates(): Job[] {
+    return this.jobs.filter(j => j.det.category === 'pdf' && (j.status === 'queued' || j.status === 'error' || j.status === 'canceled'));
+  }
+
+  /** "Don't merge": the PDFs waiting for the merge go back to nothing chosen */
+  stopMerge(): void {
+    for (const j of this.mergeGroup()) {
+      if (j.status === 'running' || (j.status === 'done' && j.result)) continue;
+      j.action = 'none';
+      j.opts = {};
+      this.resetIfFinished(j);
+    }
+    this.deps.onChange();
+  }
+
+  /** The merge members that are still waiting, in the order their pages will come out. */
+  mergeOrder(): Job[] {
+    return this.mergeGroup().filter(j => j.status === 'queued' || j.status === 'error' || j.status === 'canceled');
+  }
+
+  /** Move a waiting merge member to another place in the merge order. The pages come out in
+      queue order, so the members are rearranged among the places they already hold and
+      every other card stays where it is. */
+  moveInMerge(job: Job, to: number): void {
+    const order = this.mergeOrder();
+    const from = order.indexOf(job);
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(order.length - 1, to));
+    if (target === from) return;
+    const slots = order.map(j => this.jobs.indexOf(j));
+    order.splice(from, 1);
+    order.splice(target, 0, job);
+    const next = [...this.jobs];
+    slots.forEach((slot, i) => { next[slot] = order[i]; });
+    this.jobs = next;
+    this.deps.onChange();
+  }
+
   setOpt(job: Job, key: string, value: number | string): void {
     if (job.status === 'running') return;
     job.opts = { ...job.opts, [key]: value };
@@ -214,7 +263,7 @@ export class Queue {
   }
 
   async runOne(job: Job): Promise<void> {
-    if (job.status === 'running') return;
+    if (job.status === 'running' || !hasTarget(job)) return;
     // One merge per group, ever: a card that is not the carrier has no merge of
     // its own to run, so it can never build the group a second time. (runAll
     // applies the same rule; a lone Merge card still runs and says it needs two.)
@@ -302,7 +351,7 @@ export class Queue {
     // A merge consumes the whole PDF group; every other target runs per file.
     const carrier = mergeCarrier(this.jobs);
     const list = this.jobs.filter(j => {
-      if (j.status !== 'queued') return false;
+      if (j.status !== 'queued' || !hasTarget(j)) return false;
       if (j.action === 'pdf:merge' && (!carrier || carrier.id !== j.id)) return false;
       return true;
     });

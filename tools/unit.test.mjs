@@ -813,6 +813,7 @@ const label = (key, name) => en[key].replace('{name}', name);
 
 test('every state has one X with the file name: Cancel while running, Remove otherwise', async () => {
   const { q, jobs } = await queueWith(['a.pdf', 'b.pdf', 'c.pdf']);
+  for (const j of jobs) q.setAction(j, 'pdf:split');
   assert.equal(rowX(jobs[0], q.jobs), label('job.remove_file', 'a.pdf'), 'queued');
   const run = q.runOne(jobs[1]);
   assert.equal(rowX(jobs[1], q.jobs), label('job.cancel_file', 'b.pdf'), 'running');
@@ -834,6 +835,7 @@ test('X on a queued file removes only it, before anything is processed', async (
 
 test('X on a running file stops that file only; the others keep running', async () => {
   const { pool, q, jobs } = await queueWith(['a.pdf', 'b.pdf']);
+  for (const j of jobs) q.setAction(j, 'pdf:split');
   const ra = q.runOne(jobs[0]);
   const rb = q.runOne(jobs[1]);
   assert.equal(pool.calls.length, 2);
@@ -848,6 +850,7 @@ test('X on a running file stops that file only; the others keep running', async 
 
 test('removing a finished file leaves the others and their results alone', async () => {
   const { pool, q, jobs } = await queueWith(['a.pdf', 'b.pdf']);
+  q.setAction(jobs[0], 'pdf:split');
   const ra = q.runOne(jobs[0]);
   pool.calls[0].resolve(mergedResult('a-out.pdf'));
   await ra;
@@ -864,8 +867,8 @@ test('merge group: removing a member keeps the group sound', async () => {
   q.remove(jobs[0]); // the carrier: the next queued PDF takes over
   assert.equal(actions.mergeCarrier(q.jobs), jobs[1]);
   assert.deepEqual(q.groupFor(jobs[1]).map(f => f.name), ['b.pdf', 'c.pdf']);
-  q.remove(jobs[2]); // one member left: it goes back to a target that works alone
-  assert.equal(jobs[1].action, 'pdf:split');
+  q.remove(jobs[2]); // one member left: it goes back to nothing chosen, never a silent Split
+  assert.equal(jobs[1].action, 'none');
   assert.equal(jobs[1].status, 'queued');
   assert.equal(pool.calls.length, 0);
 });
@@ -882,7 +885,7 @@ test('merge group: removing the merged result frees the folded members; removing
   assert.ok(jobs[0].result);
   q.remove(jobs[0]); // the result itself: b.pdf is a waiting PDF again, not an orphan
   assert.equal(jobs[1].status, 'queued');
-  assert.equal(jobs[1].action, 'pdf:split', 'alone, it falls back to a target that works');
+  assert.equal(jobs[1].action, 'none', 'alone, it waits for the person to choose');
 });
 
 /* The dashboard (/dashboard) lives in App.svelte next to the public page. There is no DOM
@@ -1238,4 +1241,48 @@ test('a broken PDF and an Office file get plain sentences, and the mismatch badg
   } });
   assert.ok(!body.includes('≠'), 'no cryptic symbol');
   assert.ok(body.includes('The name ends in .TXT, but the file inside is PNG'), 'the card says it in words');
+});
+
+test('a PDF starts with nothing chosen, Convert all leaves it alone, and no card offers Merge', async () => {
+  const { pool, q, jobs } = await queueWith(['p1.pdf', 'p2.pdf', 'p3.pdf']);
+  assert.deepEqual(jobs.map(j => j.action), ['none', 'none', 'none'], 'no silent Split default');
+  await q.runAll();
+  assert.equal(pool.calls.length, 0, 'Convert all never runs an action nobody picked');
+  await q.runOne(jobs[0]);
+  assert.equal(pool.calls.length, 0, 'a card without a target has nothing to run');
+  assert.ok(!actions.cardTargets('pdf', 'pdf').includes('pdf:merge'), 'Merge is not a card target');
+  const { body } = render(JobCard, { props: { job: jobs[0], pdfCount: 3, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {} } });
+  assert.ok(!body.includes('>Merge<'), 'the card has no Merge chip');
+  assert.ok(body.includes(en['job.choose_pdf_many']), 'the card says to choose, or to use the Merge button');
+  assert.deepEqual(cardButtons(jobs[0], q.jobs), [], 'no Convert button until a target is picked');
+});
+
+test('Merge N PDFs joins every waiting PDF in one run, and the order can be changed first', async () => {
+  const { pool, q, jobs } = await queueWith(['p1.pdf', 'p2.pdf', 'p3.pdf']);
+  q.startMerge();
+  assert.deepEqual(q.mergeOrder().map(j => j.name), ['p1.pdf', 'p2.pdf', 'p3.pdf']);
+  q.moveInMerge(jobs[2], 0); // drag p3 to the top
+  assert.deepEqual(q.mergeOrder().map(j => j.name), ['p3.pdf', 'p1.pdf', 'p2.pdf']);
+  q.moveInMerge(jobs[0], 5); // past the end clamps to the last place
+  assert.deepEqual(q.mergeOrder().map(j => j.name), ['p3.pdf', 'p2.pdf', 'p1.pdf']);
+  await q.add([new File(['x'], 'photo.txt')]);
+  assert.equal(q.jobs[3].name, 'photo.txt', 'other cards keep their place');
+  const run = q.runAll();
+  const pdfRuns = pool.calls.filter(c => c.payload.det.category === 'pdf');
+  assert.equal(pdfRuns.length, 1, 'one merge, not three separate runs');
+  assert.equal(pdfRuns[0].payload.action, 'pdf:merge');
+  assert.deepEqual(pdfRuns[0].payload.group.map(f => f.name), ['p3.pdf', 'p2.pdf', 'p1.pdf'], 'pages in the chosen order');
+  pool.calls[0].resolve(mergedResult());
+  for (const c of pool.calls.slice(1)) c.resolve(mergedResult('x'));
+  await run;
+  assert.deepEqual(jobs.map(j => j.status).sort(), ['done', 'merged', 'merged']);
+  assert.ok(!jobs.some(j => j.error), 'no card fails with "needs two PDFs"');
+});
+
+test('Don\'t merge puts the waiting PDFs back to nothing chosen', async () => {
+  const { q, jobs } = await queueWith(['a.pdf', 'b.pdf']);
+  q.startMerge();
+  q.stopMerge();
+  assert.deepEqual(jobs.map(j => j.action), ['none', 'none']);
+  assert.equal(q.mergeOrder().length, 0);
 });

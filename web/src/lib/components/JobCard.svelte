@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { i18n, actionLabel } from '../i18n/index.svelte';
-  import { targetsFor, actionDef, isHash } from '../core/actions';
+  import { cardTargets, actionDef, isHash, hasTarget } from '../core/actions';
   import type { Job } from '../core/types';
   import { fmtSize } from '../util/format';
   import { looksLikePages } from '../core/pages';
@@ -11,7 +11,7 @@
 
   interface Props {
     job: Job;
-    /** how many PDFs are in the queue: Merge only exists with two or more */
+    /** how many PDFs are in the queue: with two or more the card points to the group's Merge button */
     pdfCount: number;
     /** this PDF is folded into another card's merge, so it has no result of its own */
     absorbed?: boolean;
@@ -49,9 +49,9 @@
     mergeBusy && job.action === 'pdf:merge' && !absorbed && (job.status === 'error' || job.status === 'canceled')
   );
 
-  const targets = $derived(
-    targetsFor(job.det.category, job.det.ext).filter(id => (id === 'pdf:merge' ? pdfCount > 1 : true))
-  );
+  // Merge is not a card target: it lives on the PDF group (see App.svelte), so one card can never
+  // pick it alone and fail with "needs two PDFs"
+  const targets = $derived(cardTargets(job.det.category, job.det.ext));
   const def = $derived(actionDef(job.action));
   const icon = $derived(
     job.det.category === 'pdf' ? 'pdf'
@@ -192,6 +192,12 @@
         {/each}
       </div>
 
+      {#if !hasTarget(job)}
+        <p class="muted small target-hint choose-hint">{i18n.t(pdfCount > 1 ? 'job.choose_pdf_many' : 'job.choose_pdf')}</p>
+      {:else if job.action === 'pdf:merge' && !absorbed}
+        <p class="muted small target-hint">{i18n.t('job.merge_here')}</p>
+      {/if}
+
       {#if def?.hintKey}
         <p class="muted small target-hint">{i18n.t(def.hintKey)}</p>
       {/if}
@@ -296,6 +302,8 @@
   <div class="side">
     {#if absorbed || job.status === 'merged' || job.status === 'running'}
       <!-- nothing of its own: the X at the end of the row removes it or stops it -->
+    {:else if job.status === 'queued' && !hasTarget(job)}
+      <!-- nothing chosen yet: no Convert until a target is picked -->
     {:else if job.status === 'queued'}
       <button class="mini secondary" type="button" onclick={onRun}><Icon name="play" size={14} />{i18n.t('job.run')}</button>
     {:else if job.status === 'done'}

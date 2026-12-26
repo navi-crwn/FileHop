@@ -18,7 +18,9 @@ export type ActionId =
   | 'data:json' | 'data:csv' | 'data:tsv' | 'data:yaml'
   | 'archive:zip' | 'archive:gz' | 'archive:list'
   | 'text:html' | 'text:md' | 'text:txt'
-  | 'hash:sha256' | 'hash:blake3' | 'hash:md5';
+  | 'hash:sha256' | 'hash:blake3' | 'hash:md5'
+  /** nothing chosen yet: a PDF waits for the person to pick what to do, Convert all skips it */
+  | 'none';
 
 export interface ActionOption {
   id: 'quality' | 'width' | 'pages' | 'title';

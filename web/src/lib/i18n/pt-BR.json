@@ -177,7 +177,7 @@
   "err.archive_too_big": "O arquivo se expande além de 1 GB (ou 512 MB para um arquivo), mais do que uma aba deveria suportar.",
   "err.archive_ratio": "O compactado se expande demais para o tamanho dele, por isso foi parado antes de encher a memória.",
   "err.json_parse": "Esse arquivo não é JSON válido.",
-  "err.merge_needs_two": "Juntar precisa de pelo menos dois PDFs na fila.",
+  "err.merge_needs_two": "Para juntar são necessários dois ou mais PDFs. Adicione outro PDF ou escolha outra ação para este.",
   "err.csv_parse": "Esse arquivo não pôde ser lido como tabela.",
   "err.unsupported": "Essa conversão ainda não existe.",
   "err.worker_crash": "O worker parou de repente. O arquivo pode ser grande demais para este dispositivo.",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "O nome sugere outro tipo, mas o conteúdo é {label}. O FileHop segue o conteúdo.",
   "err.pdf_damaged": "Este PDF está danificado ou não é realmente um PDF. Abra no seu dispositivo, salve de novo como PDF e tente outra vez.",
   "err.pdf_encrypted": "Este PDF tem senha, então o FileHop não consegue alterá-lo. Remova a senha no seu aplicativo de PDF primeiro.",
-  "err.office_unsupported": "Documentos do Office (.xlsx, .docx, .pptx e parecidos) ainda não são suportados. Salve a planilha como CSV no seu aplicativo e solte o CSV aqui."
+  "err.office_unsupported": "Documentos do Office (.xlsx, .docx, .pptx e parecidos) ainda não são suportados. Salve a planilha como CSV no seu aplicativo e solte o CSV aqui.",
+  "merge.start": "Juntar {n} PDFs em um",
+  "merge.start_hint": "Ou escolha uma ação para cada PDF abaixo.",
+  "merge.title": "Ordem da junção ({n} PDFs)",
+  "merge.order_hint": "Arraste os arquivos ou use as setas. As páginas saem nesta ordem.",
+  "merge.up": "Mover {name} para cima",
+  "merge.down": "Mover {name} para baixo",
+  "merge.run": "Juntar {n} PDFs",
+  "merge.stop": "Não juntar",
+  "merge.need_two": "Adicione mais um PDF para juntar.",
+  "job.choose_pdf": "Escolha o que fazer com este PDF.",
+  "job.choose_pdf_many": "Escolha o que fazer com este PDF, ou junte todos com o botão Juntar acima.",
+  "job.merge_here": "Faz parte da junção acima."
 }
