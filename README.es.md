@@ -39,7 +39,7 @@ Desde un clon: `./install.sh`. Actualiza con `./update.sh` y desinstala con `./u
 |---|---|---|
 | Imágenes | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
 | PDF | PDF | unir, dividir (ZIP), girar, seleccionar páginas, páginas → PNG/JPEG (ZIP), información del documento (JSON) |
-| Datos | CSV, TSV, JSON, YAML | CSV, TSV, JSON, YAML |
+| Datos | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | Texto | Markdown, HTML, texto plano | HTML, Markdown, texto plano |
 | Archivos comprimidos | ZIP, TAR, GZIP | ZIP (reempaquetado), GZIP, listado (JSON) |
 | Lo que sea | cualquier archivo | SHA-256, BLAKE3, MD5 |
@@ -104,7 +104,7 @@ web/src/App.svelte (queue UI)
                └── convert.worker.ts              runJob() → engines
                      ├── run/image.ts              canvas + createImageBitmap + pdf-lib, plus libheif / libjxl / UTIF (WebAssembly, on demand) and gifenc
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
-                     ├── run/data.ts               papaparse / yaml, one table model
+                     ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
                      ├── run/archive.ts            fflate + a ustar reader
                      └── run/hash.ts               hash-wasm, 8 MB chunks
@@ -125,7 +125,7 @@ Tipografía: Inter para el texto, Instrument Serif en cursiva para la frase dest
 
 ## Seguridad, licencia e historial
 
-Informa de vulnerabilidades en privado: [SECURITY.md](SECURITY.md). FileHop tiene licencia MIT ([LICENSE](LICENSE)). Sus bibliotecas: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (vía jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · Svelte MIT · fuentes SIL OFL 1.1. No incluye ningún motor GPL ni AGPL; libheif (LGPL) va como archivo aparte sin modificar, así que se puede sustituir. Qué cambió y cuándo: [CHANGELOG.md](CHANGELOG.md).
+Informa de vulnerabilidades en privado: [SECURITY.md](SECURITY.md). FileHop tiene licencia MIT ([LICENSE](LICENSE)). Sus bibliotecas: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (vía jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · fuentes SIL OFL 1.1. No incluye ningún motor GPL ni AGPL; libheif (LGPL) va como archivo aparte sin modificar, así que se puede sustituir. Qué cambió y cuándo: [CHANGELOG.md](CHANGELOG.md).
 
 ## Autoalojamiento
 

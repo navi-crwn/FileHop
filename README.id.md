@@ -39,7 +39,7 @@ Dari hasil clone: `./install.sh`. Perbarui dengan `./update.sh` dan hapus dengan
 |---|---|---|
 | Gambar | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
 | PDF | PDF | digabung, dipecah (ZIP), diputar, pilih halaman, halaman → PNG/JPEG (ZIP), info dokumen (JSON) |
-| Data | CSV, TSV, JSON, YAML | CSV, TSV, JSON, YAML |
+| Data | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | Teks | Markdown, HTML, teks biasa | HTML, Markdown, teks biasa |
 | Arsip | ZIP, TAR, GZIP | ZIP (dikemas ulang), GZIP, daftar isi (JSON) |
 | Apa saja | berkas apa pun | SHA-256, BLAKE3, MD5 |
@@ -104,7 +104,7 @@ web/src/App.svelte (queue UI)
                └── convert.worker.ts              runJob() → engines
                      ├── run/image.ts              canvas + createImageBitmap + pdf-lib, plus libheif / libjxl / UTIF (WebAssembly, on demand) and gifenc
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
-                     ├── run/data.ts               papaparse / yaml, one table model
+                     ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
                      ├── run/archive.ts            fflate + a ustar reader
                      └── run/hash.ts               hash-wasm, 8 MB chunks
@@ -125,7 +125,7 @@ Tipografi: Inter untuk teks, Instrument Serif miring untuk frasa aksen, JetBrain
 
 ## Keamanan, lisensi, dan riwayat
 
-Laporkan kerentanan secara pribadi: [SECURITY.md](SECURITY.md). FileHop berlisensi MIT ([LICENSE](LICENSE)). Pustaka yang dipakai: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (lewat jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · Svelte MIT · font SIL OFL 1.1. Tidak ada mesin GPL atau AGPL di dalamnya; libheif (LGPL) dikirim sebagai file tersendiri yang tidak diubah, sehingga bisa diganti. Apa yang berubah dan kapan: [CHANGELOG.md](CHANGELOG.md).
+Laporkan kerentanan secara pribadi: [SECURITY.md](SECURITY.md). FileHop berlisensi MIT ([LICENSE](LICENSE)). Pustaka yang dipakai: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (lewat jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · font SIL OFL 1.1. Tidak ada mesin GPL atau AGPL di dalamnya; libheif (LGPL) dikirim sebagai file tersendiri yang tidak diubah, sehingga bisa diganti. Apa yang berubah dan kapan: [CHANGELOG.md](CHANGELOG.md).
 
 ## Hosting sendiri
 

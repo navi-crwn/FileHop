@@ -195,6 +195,17 @@ function detectRaw(b: Uint8Array, hexed: string, ext: string): Detection | null 
 /** Office documents are ZIP files inside, so a .xlsx that reads as ZIP is not lying about its type. */
 const OFFICE_EXT = new Set(['xlsx', 'xlsm', 'docx', 'pptx', 'odt', 'ods', 'odp']);
 
+/** Excel workbooks FileHop reads (values only; a macro-enabled .xlsm never runs its macros here). */
+const XLSX_EXT = new Set(['xlsx', 'xlsm']);
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** The first entries of a ZIP name the workbook parts (xl/workbook.xml, xl/worksheets/…). */
+function looksLikeXlsx(b: Uint8Array): boolean {
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return s.includes('xl/workbook.xml') || s.includes('xl/worksheets/');
+}
+
 export async function detectFile(file: File): Promise<Detection> {
   const slice = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
   const hexed = hex(slice, 4096);
@@ -208,6 +219,13 @@ export async function detectFile(file: File): Promise<Detection> {
     const off = sig.off ?? 0;
     const view = off === 0 ? hexed : hex(slice.subarray(off), 4096);
     if (matchHead(sig.head, view)) {
+      // An Excel workbook is a ZIP: by its name, or by the workbook parts named in its first entries
+      if (sig.ext === 'zip' && (XLSX_EXT.has(nameExt) || looksLikeXlsx(slice))) {
+        return {
+          mime: XLSX_MIME, ext: 'xlsx', category: 'data', label: 'Excel',
+          mismatch: nameExt !== '' && !XLSX_EXT.has(nameExt) && nameExt !== 'zip', confidence: 'high'
+        };
+      }
       const nameExtNormalized = nameExt === 'jpeg' ? 'jpg' : nameExt === 'tif' ? 'tiff' : nameExt;
       const ok = nameExtNormalized === sig.ext || (sig.ext === 'jpg' && nameExt === 'jpeg') ||
         (sig.ext === 'zip' && (nameExt === 'zip' || nameExt === '' || OFFICE_EXT.has(nameExt))) ||

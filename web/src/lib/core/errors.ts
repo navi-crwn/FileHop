@@ -9,7 +9,8 @@ export const KNOWN_ERRORS = [
   'cannot_decode', 'avif_not_supported', 'encoder_missing', 'bad_page_selection',
   'archive_too_big', 'archive_ratio', 'archive_unsafe_path', 'archive_bad_zip', 'archive_damaged',
   'json_parse', 'csv_parse', 'yaml_parse', 'worker_crash', 'raw_no_preview',
-  'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory'
+  'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory',
+  'xlsx_read', 'xlsx_too_big'
 ] as const;
 
 /** codes that share another code's sentence */
@@ -28,7 +29,8 @@ export const ERROR_KEYS = [
   'err.unsupported', 'err.generic', 'err.pdf_damaged', 'err.pdf_encrypted', 'err.office_unsupported'
 ];
 
-const OFFICE = /\.(xlsx|xlsm|docx|pptx|odt|ods|odp)$/i;
+// Excel workbooks (.xlsx, .xlsm) are read now; these Office files are not yet
+const OFFICE = /\.(docx|pptx|odt|ods|odp)$/i;
 
 export interface ErrorInfo {
   /** dictionary key of the sentence to show */

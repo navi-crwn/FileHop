@@ -91,6 +91,8 @@ export function targetsFor(cat: Category, ext: string): ActionId[] {
     case 'pdf':
       return ['pdf:merge', 'pdf:split', 'pdf:rotate', 'pdf:extract', 'pdf:png', 'pdf:jpeg', 'pdf:meta'];
     case 'data':
+      // a spreadsheet is most often wanted as CSV
+      if (ext === 'xlsx') return ['data:csv', 'data:json', 'data:tsv', 'data:yaml'];
       return DATA_TARGETS.filter(id => {
         if (ext === 'csv' && id === 'data:csv') return false;
         if (ext === 'tsv' && id === 'data:tsv') return false;
