@@ -329,6 +329,16 @@
           {/if}
         </div>
       {/if}
+      {#if account.signedIn && !account.pixelhop && canSaveToPixelHop(job.result, Infinity)}
+        <!-- Save to PixelHop is not set up on this FileHop: say so, instead of leaving people to wonder where it is -->
+        <!-- through the hub's launcher, which signs the person in to PixelHop too (as the family menu does) -->
+        {@const pxHome = account.family.some(f => f.slug === 'pixelhop') ? (account.hubUrl ? account.hubUrl.replace(/\/+$/, '') + '/apps/pixelhop' : account.family.find(f => f.slug === 'pixelhop')?.url) : ''}
+        <details class="px-off">
+          <summary class="small muted">{i18n.t('save.off_title')}</summary>
+          <p class="small muted px-off-body">{i18n.t('save.off_body')}</p>
+          {#if pxHome}<a class="mini secondary" href={pxHome} target="_blank" rel="noopener">{i18n.t('save.open_pixelhop')}</a>{/if}
+        </details>
+      {/if}
       {#if onAgain && targets.length > 1 && job.action !== 'pdf:merge'}
         <div class="targets again" role="group" aria-label={i18n.t('job.again')}>
           <span class="small muted again-label">{i18n.t('job.again')}</span>
@@ -387,6 +397,9 @@
   .px-err { margin: 0; }
   .ok-text { color: var(--green); }
   .px-link { color: inherit; text-decoration: underline; }
+  .px-off { margin-top: 8px; max-width: 60ch; }
+  .px-off summary { cursor: pointer; width: fit-content; }
+  .px-off-body { margin: 6px 0 8px; }
   .card .side :global(svg) { flex: none; }
   .target-hint { margin: 6px 0 0; max-width: 52ch; }
   .merge-list {

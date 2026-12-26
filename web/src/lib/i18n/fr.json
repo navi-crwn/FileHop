@@ -340,6 +340,8 @@
   "save.err_failed": "Impossible d’enregistrer dans PixelHop. FileHop n’a rien conservé.",
   "save.err_unsure": "PixelHop n’a pas répondu à temps. Le fichier est peut-être déjà dans votre bibliothèque PixelHop : vérifiez-y avant de réessayer.",
   "save.err_busy": "FileHop est occupé à enregistrer d’autres fichiers. Réessayez dans un instant.",
+  "save.off_title": "Où est « Enregistrer dans PixelHop » ?",
+  "save.off_body": "L’enregistrement direct dans PixelHop n’est pas activé sur ce FileHop. Téléchargez l’image, puis importez-la dans PixelHop. La personne qui gère ce site peut l’activer.",
   "send.err_handshake_stalled": "Les deux appareils se sont connectés mais n’ont pas terminé la vérification mutuelle. Recommencez.",
   "dash.nav": "Tableau de bord",
   "announce.title": "Annonce",
