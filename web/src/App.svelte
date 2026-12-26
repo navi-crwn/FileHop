@@ -9,7 +9,7 @@
   import { Queue } from './lib/store/queue.svelte';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
-  import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers } from './lib/core/actions';
+  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
   import { download, safeFileName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
@@ -469,7 +469,39 @@
   /* --------------------------------------------------- group-level helpers */
 
   function groupTargets(cat: Category, ext: string): ActionId[] {
-    return targetsFor(cat, ext);
+    return cardTargets(cat, ext);
+  }
+
+  /* ------------------------------------------------------------- merge */
+
+  // the PDFs that could join a merge (not running), and the members still waiting for it, in page order
+  const mergeRunning = $derived.by(() => { void version; return mergeCarrier(queue.jobs)?.status === 'running'; });
+  const mergeable = $derived.by(() => { void version; return mergeRunning ? [] : queue.mergeCandidates(); });
+  const mergeOrder = $derived.by(() => { void version; return mergeRunning ? [] : queue.mergeOrder(); });
+  const runnable = $derived.by(() => { void version; return queue.jobs.some(j => j.status === 'queued' && hasTarget(j)); });
+  let dragFrom = $state<number | null>(null);
+  let dragOver = $state<number | null>(null);
+
+  function startMerge() { queue.startMerge(); bump(); }
+  function stopMerge() { queue.stopMerge(); bump(); }
+  function moveMerge(job: Job, to: number) { queue.moveInMerge(job, to); bump(); }
+  async function runMerge() {
+    const c = mergeCarrier(queue.jobs);
+    if (c) await runOne(c);
+  }
+  function onMergeDragStart(e: DragEvent, i: number) {
+    dragFrom = i;
+    e.dataTransfer?.setData('text/plain', String(i));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+  }
+  function onMergeDrop(e: DragEvent, i: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    const from = dragFrom ?? Number(e.dataTransfer?.getData('text/plain'));
+    const job = mergeOrder[from];
+    if (job) moveMerge(job, i);
+    dragFrom = null;
+    dragOver = null;
   }
 
   function groupExt(group: { items: Job[] }): string {
@@ -618,7 +650,7 @@
           </h2>
           <span class="spacer"></span>
           {#if totalCount > 0}
-            <button class="tbtn secondary" type="button" onclick={runAll} disabled={running}>
+            <button class="tbtn secondary" type="button" onclick={runAll} disabled={running || !runnable}>
               <Icon name="play" size={16} />{i18n.t('queue.run_all')}
             </button>
             {#if doneCount > 1}
@@ -655,6 +687,50 @@
                   </div>
                 {/if}
               </div>
+
+              {#if g.cat === 'pdf' && mergeOrder.length === 0 && mergeable.length > 1}
+                <div class="merge-offer">
+                  <button class="tbtn secondary" type="button" data-merge-start onclick={startMerge}>
+                    <Icon name="pdf" size={16} />{i18n.t('merge.start', { n: mergeable.length })}
+                  </button>
+                  <span class="small muted">{i18n.t('merge.start_hint')}</span>
+                </div>
+              {:else if g.cat === 'pdf' && mergeOrder.length > 0}
+                <section class="merge-panel" aria-labelledby="merge-h">
+                  <div class="merge-panel-head">
+                    <h4 id="merge-h">{i18n.t('merge.title', { n: mergeOrder.length })}</h4>
+                    <span class="small muted">{i18n.t('merge.order_hint')}</span>
+                  </div>
+                  <ol class="merge-order">
+                    {#each mergeOrder as m, i (m.id)}
+                      <li
+                        draggable="true"
+                        class:over={dragOver === i && dragFrom !== i}
+                        ondragstart={(e) => onMergeDragStart(e, i)}
+                        ondragover={(e) => { e.preventDefault(); e.stopPropagation(); dragOver = i; }}
+                        ondragleave={() => { if (dragOver === i) dragOver = null; }}
+                        ondrop={(e) => onMergeDrop(e, i)}
+                        ondragend={() => { dragFrom = null; dragOver = null; }}
+                      >
+                        <span class="grip" aria-hidden="true">⋮⋮</span>
+                        <span class="n">{i + 1}</span>
+                        <span class="mname" title={m.name}>{m.name}</span>
+                        <button class="mini icon" type="button" disabled={i === 0 || running} onclick={() => moveMerge(m, i - 1)} aria-label={i18n.t('merge.up', { name: m.name })} title={i18n.t('merge.up', { name: m.name })}>↑</button>
+                        <button class="mini icon" type="button" disabled={i === mergeOrder.length - 1 || running} onclick={() => moveMerge(m, i + 1)} aria-label={i18n.t('merge.down', { name: m.name })} title={i18n.t('merge.down', { name: m.name })}>↓</button>
+                      </li>
+                    {/each}
+                  </ol>
+                  {#if mergeOrder.length < 2}
+                    <p class="small muted">{i18n.t('merge.need_two')}</p>
+                  {/if}
+                  <div class="merge-actions">
+                    <button class="tbtn secondary" type="button" data-merge-run onclick={runMerge} disabled={mergeOrder.length < 2 || running}>
+                      <Icon name="play" size={16} />{i18n.t('merge.run', { n: mergeOrder.length })}
+                    </button>
+                    <button class="tbtn" type="button" onclick={stopMerge} disabled={running}>{i18n.t('merge.stop')}</button>
+                  </div>
+                </section>
+              {/if}
 
               {#each g.items as job (job.id)}
                 <JobCard

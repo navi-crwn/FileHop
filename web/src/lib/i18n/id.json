@@ -177,7 +177,7 @@
   "err.archive_too_big": "Arsip mengembang melewati 1 GB (atau 512 MB untuk satu file), di luar batas yang wajar untuk satu tab.",
   "err.archive_ratio": "Arsip mengembang jauh melebihi ukurannya, jadi dihentikan sebelum memenuhi memori.",
   "err.json_parse": "File itu bukan JSON yang valid.",
-  "err.merge_needs_two": "Gabung butuh minimal dua PDF di antrean.",
+  "err.merge_needs_two": "Untuk menggabungkan perlu dua PDF atau lebih. Tambahkan PDF lain, atau pilih tindakan lain untuk PDF ini.",
   "err.csv_parse": "File itu tidak bisa dibaca sebagai tabel.",
   "err.unsupported": "Konversi itu belum tersedia.",
   "err.worker_crash": "Worker berhenti mendadak. File mungkin terlalu besar untuk perangkat ini.",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "Namanya menunjukkan jenis lain, tetapi isi filenya {label}. FileHop mengikuti isi file.",
   "err.pdf_damaged": "PDF ini rusak atau sebenarnya bukan PDF. Buka di perangkatmu, simpan ulang sebagai PDF, lalu coba lagi.",
   "err.pdf_encrypted": "PDF ini dilindungi kata sandi, jadi FileHop tidak bisa mengubahnya. Hapus dulu kata sandinya di aplikasi PDF-mu.",
-  "err.office_unsupported": "Dokumen Office (.xlsx, .docx, .pptx dan sejenisnya) belum didukung. Simpan lembar kerjanya sebagai CSV di aplikasi spreadsheet, lalu taruh file CSV-nya di sini."
+  "err.office_unsupported": "Dokumen Office (.xlsx, .docx, .pptx dan sejenisnya) belum didukung. Simpan lembar kerjanya sebagai CSV di aplikasi spreadsheet, lalu taruh file CSV-nya di sini.",
+  "merge.start": "Gabungkan {n} PDF jadi satu",
+  "merge.start_hint": "Atau pilih tindakan untuk tiap PDF di bawah.",
+  "merge.title": "Urutan gabung ({n} PDF)",
+  "merge.order_hint": "Seret file-nya, atau pakai tombol panah. Halaman akan tersusun sesuai urutan ini.",
+  "merge.up": "Naikkan {name}",
+  "merge.down": "Turunkan {name}",
+  "merge.run": "Gabungkan {n} PDF",
+  "merge.stop": "Jangan digabung",
+  "merge.need_two": "Tambahkan satu PDF lagi untuk digabung.",
+  "job.choose_pdf": "Pilih mau diapakan PDF ini.",
+  "job.choose_pdf_many": "Pilih mau diapakan PDF ini, atau gabungkan semua PDF dengan tombol Gabungkan di atas.",
+  "job.merge_here": "Ikut digabung (lihat di atas)."
 }

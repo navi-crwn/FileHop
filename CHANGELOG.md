@@ -4,6 +4,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ## [Unreleased]
 
+
 ### Added
 
 - **Images, iPhone photos (HEIC).** A HEIC or HEIF photo can now be converted to JPEG, PNG, WebP and the other image formats in Chrome, Edge and Firefox, not only in Safari. FileHop only reads HEIC, it never writes it. The small reader program is downloaded the first time you drop such a photo and is then kept by the browser. Reason: photos from an iPhone were the most common file people could not convert.
@@ -15,6 +16,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Changed
 
+- **PDF, Merge.** Merge is no longer a button on each PDF card. With two or more PDFs in the list, the PDF group shows one button, "Merge 3 PDFs into one". It opens the merge order, where you drag the files (or use the arrows) into the order the pages should come out, then press "Merge 3 PDFs" or "Don't merge". A dropped PDF now starts with nothing chosen and says "Choose what to do with this PDF"; Convert all leaves it alone until you pick something. Reason: choosing Merge on one card failed with "needs at least two PDFs" while the other PDFs were quietly split into ZIP files, because every PDF started on Split.
 - **Cards, type check.** The badge "Name ≠ content" is now "Type doesn't match name", and a line under the file name says what the name claims and what the file really is (for example: the name ends in .TXT, but the file inside is PNG). Reason: the symbol did not explain itself, and the explanation was only in a tooltip that phones never show.
 
 ### Fixed

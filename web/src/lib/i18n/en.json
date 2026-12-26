@@ -177,7 +177,7 @@
   "err.archive_too_big": "The archive expands past 1 GB (or 512 MB for one file), which is beyond what one tab should hold.",
   "err.archive_ratio": "The archive expands suspiciously far for its size, so it was stopped before it could fill memory.",
   "err.json_parse": "That file is not valid JSON.",
-  "err.merge_needs_two": "Merge needs at least two PDFs in the queue.",
+  "err.merge_needs_two": "Merge needs two or more PDFs. Add another PDF, or choose a different action for this one.",
   "err.csv_parse": "That file could not be read as a table.",
   "err.unsupported": "That conversion is not available yet.",
   "err.worker_crash": "The worker stopped unexpectedly. The file may be too large for this device.",
@@ -351,5 +351,17 @@
   "job.mismatch_plain": "The name suggests another type, but the file inside is {label}. FileHop goes by what is inside.",
   "err.pdf_damaged": "This PDF is damaged or is not really a PDF. Open it on your device and save it as PDF again, then try once more.",
   "err.pdf_encrypted": "This PDF is protected with a password, so FileHop cannot change it. Remove the password in your PDF app first.",
-  "err.office_unsupported": "Office documents (.xlsx, .docx, .pptx and the like) are not supported yet. Save the sheet as CSV in your spreadsheet app, then drop the CSV here."
+  "err.office_unsupported": "Office documents (.xlsx, .docx, .pptx and the like) are not supported yet. Save the sheet as CSV in your spreadsheet app, then drop the CSV here.",
+  "merge.start": "Merge {n} PDFs into one",
+  "merge.start_hint": "Or pick an action on each PDF below.",
+  "merge.title": "Merge order ({n} PDFs)",
+  "merge.order_hint": "Drag the files, or use the arrows. The pages come out in this order.",
+  "merge.up": "Move {name} up",
+  "merge.down": "Move {name} down",
+  "merge.run": "Merge {n} PDFs",
+  "merge.stop": "Don't merge",
+  "merge.need_two": "Add one more PDF to merge.",
+  "job.choose_pdf": "Choose what to do with this PDF.",
+  "job.choose_pdf_many": "Choose what to do with this PDF, or join all PDFs with the Merge button above.",
+  "job.merge_here": "Part of the merge above."
 }

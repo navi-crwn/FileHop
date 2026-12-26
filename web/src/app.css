@@ -388,6 +388,19 @@ main { flex: 1; width: 100%; }
 .group-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; flex-wrap: wrap; }
 .group-head h3 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-family: var(--mono); }
 .group-head .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Merge is a queue-level action of the PDF group: an offer button, then the order panel */
+.merge-offer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+.merge-panel { border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); padding: 14px; margin: 0 0 12px; }
+.merge-panel-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+.merge-panel-head h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.merge-order { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.merge-order li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: grab; }
+.merge-order li.over { border-color: var(--accent); box-shadow: 0 -2px 0 var(--accent) inset; }
+.merge-order .grip { color: var(--muted); letter-spacing: -2px; user-select: none; }
+.merge-order .n { font: 600 12px var(--mono); color: var(--muted); min-width: 1.5em; }
+.merge-order .mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.merge-order .mini.icon { width: var(--hop-ctl-h-sm); padding: 0; justify-content: center; }
+.merge-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 
 /* ---------- card ---------- */
