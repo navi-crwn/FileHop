@@ -10,8 +10,10 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 
 
+
 ### Added
 
+- **Your list, after a reload.** If you reload the page or close the tab by mistake, the files you added come back with the formats you picked, and a short message says so; convert them again to get the results. The files are kept in this browser only (never on a server), lists over 500 MB are not kept, and clearing the list removes them. Settings has a switch "Keep my list after a reload" to turn this off, and the privacy box says it in one sentence. Leaving the page while a result has not been downloaded now asks first. Reason: a reload used to empty the list without warning.
 - **Cards, convert again.** A finished card keeps the other formats under "Also convert to:". Picking one adds a new card for the same file right under it, and the first result stays downloadable. Reason: converting one file to a second format meant removing it and adding it again.
 - **Images, iPhone photos (HEIC).** A HEIC or HEIF photo can now be converted to JPEG, PNG, WebP and the other image formats in Chrome, Edge and Firefox, not only in Safari. FileHop only reads HEIC, it never writes it. The small reader program is downloaded the first time you drop such a photo and is then kept by the browser. Reason: photos from an iPhone were the most common file people could not convert.
 - **Images, JPEG XL.** JPEG XL files can be opened and converted, and any image can be saved as JPEG XL with the quality slider. Reason: JPEG XL gives smaller files than JPEG at the same quality, but most browsers cannot read it.

@@ -362,5 +362,9 @@
   "job.merge_here": "Faz parte da junção acima.",
   "job.again": "Converter também para:",
   "job.pages": "{n} páginas",
-  "job.entries": "{n} itens dentro"
+  "job.entries": "{n} itens dentro",
+  "toast.restored": "Sua lista voltou: {n} arquivos de antes de recarregar. Converta de novo para ter os resultados.",
+  "settings.keep": "Manter minha lista ao recarregar",
+  "settings.keep_hint": "Os arquivos ficam só neste navegador, nunca em um servidor, até você limpar a lista.",
+  "privacy.kept": "Se você recarregar a página, os arquivos adicionados ficam guardados neste navegador (não em um servidor) para a lista voltar. Limpar a lista os apaga; você pode desligar isso nas Configurações."
 }

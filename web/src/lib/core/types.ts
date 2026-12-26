@@ -76,4 +76,6 @@ export interface Job {
   error?: string;
   startedAt?: number;
   endedAt?: number;
+  /** the result was downloaded (alone or in the ZIP), so leaving the page loses nothing */
+  downloaded?: boolean;
 }

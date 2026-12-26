@@ -362,5 +362,9 @@
   "job.merge_here": "Part of the merge above.",
   "job.again": "Also convert to:",
   "job.pages": "{n} pages",
-  "job.entries": "{n} items inside"
+  "job.entries": "{n} items inside",
+  "toast.restored": "Your list is back: {n} files from before the reload. Convert them again to get the results.",
+  "settings.keep": "Keep my list after a reload",
+  "settings.keep_hint": "The files stay in this browser only, never on a server, until you clear the list.",
+  "privacy.kept": "If you reload the page, the files you added are kept in this browser (not on a server) so the list comes back. Clearing the list removes them; you can switch this off in Settings."
 }

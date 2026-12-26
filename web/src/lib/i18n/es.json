@@ -362,5 +362,9 @@
   "job.merge_here": "Forma parte de la unión de arriba.",
   "job.again": "Convertir también a:",
   "job.pages": "{n} páginas",
-  "job.entries": "{n} elementos dentro"
+  "job.entries": "{n} elementos dentro",
+  "toast.restored": "Tu lista ha vuelto: {n} archivos de antes de recargar. Conviértelos de nuevo para obtener los resultados.",
+  "settings.keep": "Conservar mi lista al recargar",
+  "settings.keep_hint": "Los archivos se quedan solo en este navegador, nunca en un servidor, hasta que vacíes la lista.",
+  "privacy.kept": "Si recargas la página, los archivos que añadiste se guardan en este navegador (no en un servidor) para que la lista vuelva. Vaciar la lista los borra; puedes desactivarlo en Ajustes."
 }

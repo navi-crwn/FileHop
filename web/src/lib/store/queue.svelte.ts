@@ -2,6 +2,7 @@ import { Pool } from '../core/pool';
 import { detectFile, baseName } from '../core/detect';
 import { actionDef, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers } from '../core/actions';
 import type { ActionId, Job, JobResult } from '../core/types';
+import type { SavedJob } from './persist';
 
 /* The queue is the app's only state. `jobs` is a $state array of $state jobs,
    so a progress tick repaints one card instead of the whole list. `version`
@@ -89,6 +90,32 @@ export class Queue {
       added.push(job);
     }
     this.deps.onChange();
+    return added;
+  }
+
+  /** Put back the list kept from before a reload: the same files with the targets that were
+      picked, all waiting to be converted again (results are never kept). */
+  restore(saved: SavedJob[]): Job[] {
+    const room = Math.max(0, this.maxBatch - this.jobs.length);
+    const added: Job[] = [];
+    for (const s of saved.slice(0, room)) {
+      const file = s.file instanceof File ? s.file : new File([s.file], s.name, { type: s.file.type });
+      const action = s.action === 'none' || actionDef(s.action) ? s.action : defaultActionFor(s.det.category, s.det.ext);
+      const job = $state<Job>({
+        id: `job-${++seq}-${Date.now().toString(36)}`,
+        file,
+        name: s.name,
+        size: file.size,
+        det: s.det,
+        action,
+        opts: action === s.action ? { ...defaultOpts(action), ...s.opts } : defaultOpts(action),
+        status: 'queued',
+        progress: 0
+      });
+      this.jobs.push(job);
+      added.push(job);
+    }
+    if (added.length) this.deps.onChange();
     return added;
   }
 
