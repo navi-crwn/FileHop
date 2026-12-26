@@ -362,5 +362,9 @@
   "job.merge_here": "Ikut digabung (lihat di atas).",
   "job.again": "Konversi juga ke:",
   "job.pages": "{n} halaman",
-  "job.entries": "Berisi {n} item"
+  "job.entries": "Berisi {n} item",
+  "toast.restored": "Daftar Anda kembali: {n} file dari sebelum dimuat ulang. Konversi lagi untuk mendapatkan hasilnya.",
+  "settings.keep": "Simpan daftar saat halaman dimuat ulang",
+  "settings.keep_hint": "File hanya tersimpan di browser ini, tidak pernah di server, sampai Anda mengosongkan daftar.",
+  "privacy.kept": "Jika halaman dimuat ulang, file yang Anda tambahkan tetap tersimpan di browser ini (bukan di server) agar daftarnya kembali. Mengosongkan daftar akan menghapusnya; fitur ini bisa dimatikan di Pengaturan."
 }

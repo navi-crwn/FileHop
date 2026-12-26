@@ -1343,3 +1343,33 @@ test('Send has one name everywhere, and the hero has no second Send button', () 
     assert.equal(d['send.nav'], d['home.two_send_h'], `${n}: the link says what the section is called`);
   }
 });
+
+test('the list survives a reload: files and targets come back, results do not, big lists are not kept', async () => {
+  writeFileSync(join(dir, 'persist.mjs'), transpileFrom(new URL('../web/src/lib/store/persist.ts', import.meta.url), {}));
+  const persist = await import('file://' + join(dir, 'persist.mjs').replace(/\\/g, '/'));
+  const pool = new Pool();
+  const q = new Queue(pool, { onChange: () => {} });
+  const [img, p1, p2] = await q.add([new File([PNG_1PX], 'photo.png'), pdfFile('a.pdf'), pdfFile('b.pdf')]);
+  q.setAction(img, 'image:jpeg');
+  q.setOpt(img, 'quality', 60);
+  q.startMerge();
+  const run = q.runOne(img);
+  pool.calls[0].resolve({ blob: new Blob([new Uint8Array([1])]), name: 'photo.jpg', size: 1, saving: 0 });
+  await run;
+  assert.equal(persist.unsavedResults(q.jobs), 1, 'a result nobody downloaded');
+  img.downloaded = true;
+  assert.equal(persist.unsavedResults(q.jobs), 0);
+  const saved = persist.snapshotJobs(q.jobs);
+  assert.deepEqual(saved.map(s => [s.name, s.action]), [['photo.png', 'image:jpeg'], ['a.pdf', 'pdf:merge'], ['b.pdf', 'pdf:merge']]);
+  assert.ok(!('result' in saved[0]), 'results are never kept');
+  // after the reload: a fresh queue gets the same files back, waiting
+  const q2 = new Queue(new Pool(), { onChange: () => {} });
+  const back = q2.restore(saved.map(s => ({ ...s, file: new Blob([s.file]) })));
+  assert.deepEqual(back.map(j => [j.name, j.action, j.status]), [['photo.png', 'image:jpeg', 'queued'], ['a.pdf', 'pdf:merge', 'queued'], ['b.pdf', 'pdf:merge', 'queued']]);
+  assert.equal(back[0].opts.quality, 60, 'the chosen quality too');
+  assert.ok(back[0].file instanceof File && back[0].file.name === 'photo.png');
+  assert.equal(q2.mergeOrder().length, 2, 'the merge is ready to run again');
+  const huge = [{ ...img, size: persist.KEEP_MAX_BYTES + 1 }];
+  assert.deepEqual(persist.snapshotJobs(huge), [], 'too big to keep');
+  void p1; void p2;
+});

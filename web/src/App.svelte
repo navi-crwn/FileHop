@@ -7,6 +7,7 @@
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
+  import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
   import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget } from './lib/core/actions';
@@ -94,6 +95,9 @@
   let dragCount = $state(0);
   let maxWorkers = $state(0);
   let batterySaver = $state(false);
+  /* keep the list across a reload (IndexedDB, this browser only); on unless switched off in Settings */
+  let keepQueue = $state(true);
+  let restoring = true;
   let networkCount = $state(0);
   let version = $state(0);
   let toastTimer: number | undefined;
@@ -184,15 +188,16 @@
     try {
       const raw = localStorage.getItem('filehop-prefs');
       if (!raw) return;
-      const p = JSON.parse(raw) as { maxWorkers?: number; battery?: boolean };
+      const p = JSON.parse(raw) as { maxWorkers?: number; battery?: boolean; keep?: boolean };
       if (typeof p.maxWorkers === 'number') maxWorkers = p.maxWorkers;
       if (typeof p.battery === 'boolean') batterySaver = p.battery;
+      if (typeof p.keep === 'boolean') keepQueue = p.keep;
     } catch { /* first visit */ }
   }
 
   function savePrefs() {
     try {
-      localStorage.setItem('filehop-prefs', JSON.stringify({ maxWorkers, battery: batterySaver }));
+      localStorage.setItem('filehop-prefs', JSON.stringify({ maxWorkers, battery: batterySaver, keep: keepQueue }));
     } catch { /* ignore */ }
   }
 
@@ -204,6 +209,42 @@
     pool.reconfigure({ maxWorkers, batterySaver });
     savePrefs();
   });
+
+  /* The kept list: put back on load, written again (debounced) on every change, removed when
+     the list is empty or the setting is off. Nothing is written before the old list is read. */
+  let saveTimer: number | undefined;
+  $effect(() => {
+    void version;
+    const keep = keepQueue;
+    if (restoring) return;
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => { void saveQueue(keep ? snapshotJobs(queue.jobs) : []); }, 300);
+  });
+
+  onMount(() => {
+    void (async () => {
+      if (!sendPage && keepQueue) {
+        const saved = await loadQueue();
+        if (saved.length && queue.jobs.length === 0) {
+          const back = queue.restore(saved);
+          bump();
+          if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
+        }
+      } else if (!keepQueue) {
+        void clearSavedQueue();
+      }
+      restoring = false;
+      bump();
+    })();
+  });
+
+  // results that were never downloaded would be lost: ask before the page goes away
+  function onBeforeUnload(e: BeforeUnloadEvent) {
+    if (unsavedResults(queue.jobs) > 0 || (!keepQueue && queue.jobs.length > 0)) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  }
 
   // who is signed in (HOP ID); a guest keeps the whole app
   onMount(() => {
@@ -413,6 +454,7 @@
   function downloadOne(job: Job) {
     if (!job.result) return;
     download(job.result.blob, queue.outName(job));
+    job.downloaded = true;
   }
 
   async function downloadAll() {
@@ -436,6 +478,7 @@
       tree[name] = new Uint8Array(await j.result!.blob.arrayBuffer());
     }
     const zipped = zipSync(tree, { level: 6 });
+    for (const j of done) j.downloaded = true;
     download(new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }), `filehop-${stamp()}.zip`);
   }
 
@@ -578,6 +621,7 @@
   onpaste={onPaste}
   onkeydown={onKeydown}
   onpointerdown={onPointerDown}
+  onbeforeunload={onBeforeUnload}
   onscroll={closeAccountMenu}
 />
 
@@ -980,6 +1024,7 @@
           <h2>{i18n.t('privacy.title')}</h2>
           <p>{i18n.t('privacy.body')}</p>
           {#if feedbackHub}<p id="feedbackNote">{feedbackNote[0]}<a href="{feedbackHub}/privacy" rel="noopener">{i18n.t('privacy.feedback_link')}</a>{feedbackNote[1] ?? ''}</p>{/if}
+          <p>{i18n.t('privacy.kept')}</p>
           <span class="counter"><Icon name="net" size={14} />{i18n.t('privacy.network', { n: networkCount })}</span>
           <p class="small faint" style="margin-top:10px">{i18n.t('privacy.network_note')}</p>
           <button class="tbtn danger-outline" type="button" style="margin-top:14px" onclick={(e) => clearAll(e.currentTarget)}>
@@ -1052,6 +1097,8 @@
     {maxWorkers}
     autoWorkers={hardwareSlots()}
     {batterySaver}
+    {keepQueue}
+    onKeep={(v) => (keepQueue = v)}
     onWorkers={(n) => (maxWorkers = n)}
     onBattery={(v) => (batterySaver = v)}
     {networkCount}

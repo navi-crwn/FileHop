@@ -11,6 +11,9 @@
     maxWorkers: number;
     autoWorkers: number;
     batterySaver: boolean;
+    /** keep the list of files across a reload (stored in this browser only) */
+    keepQueue: boolean;
+    onKeep: (v: boolean) => void;
     onWorkers: (n: number) => void;
     onBattery: (v: boolean) => void;
     networkCount: number;
@@ -19,7 +22,7 @@
   }
 
   let {
-    locale, onLocale, maxWorkers, autoWorkers, batterySaver,
+    locale, onLocale, maxWorkers, autoWorkers, batterySaver, keepQueue, onKeep,
     onWorkers, onBattery, networkCount, onClearAll, onClose
   }: Props = $props();
 
@@ -81,6 +84,20 @@
       onclick={() => onBattery(!batterySaver)}
     ></button>
   </div>
+
+  <div class="row">
+    <span class="lbl">{i18n.t('settings.keep')}</span>
+    <button
+      type="button"
+      class="switch"
+      class:on={keepQueue}
+      role="switch"
+      aria-checked={keepQueue}
+      aria-label={i18n.t('settings.keep')}
+      onclick={() => onKeep(!keepQueue)}
+    ></button>
+  </div>
+  <p class="small faint" style="margin:-4px 0 10px">{i18n.t('settings.keep_hint')}</p>
 
   <div class="row">
     <span class="lbl">{i18n.t('settings.isolation')}</span>

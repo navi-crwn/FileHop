@@ -362,5 +362,9 @@
   "job.merge_here": "Fait partie de la fusion ci-dessus.",
   "job.again": "Convertir aussi en :",
   "job.pages": "{n} pages",
-  "job.entries": "{n} éléments à l’intérieur"
+  "job.entries": "{n} éléments à l’intérieur",
+  "toast.restored": "Votre liste est revenue : {n} fichiers d’avant le rechargement. Convertissez-les de nouveau pour obtenir les résultats.",
+  "settings.keep": "Garder ma liste après un rechargement",
+  "settings.keep_hint": "Les fichiers restent uniquement dans ce navigateur, jamais sur un serveur, jusqu’à ce que vous vidiez la liste.",
+  "privacy.kept": "Si vous rechargez la page, les fichiers ajoutés sont gardés dans ce navigateur (pas sur un serveur) pour que la liste revienne. Vider la liste les supprime ; vous pouvez désactiver cela dans les Réglages."
 }
