@@ -363,5 +363,8 @@
   "merge.need_two": "Ajoutez un autre PDF pour fusionner.",
   "job.choose_pdf": "Choisissez quoi faire de ce PDF.",
   "job.choose_pdf_many": "Choisissez quoi faire de ce PDF, ou réunissez tous les PDF avec le bouton Fusionner ci-dessus.",
-  "job.merge_here": "Fait partie de la fusion ci-dessus."
+  "job.merge_here": "Fait partie de la fusion ci-dessus.",
+  "job.again": "Convertir aussi en :",
+  "job.pages": "{n} pages",
+  "job.entries": "{n} éléments à l’intérieur"
 }

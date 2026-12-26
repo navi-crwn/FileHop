@@ -363,5 +363,8 @@
   "merge.need_two": "Tambahkan satu PDF lagi untuk digabung.",
   "job.choose_pdf": "Pilih mau diapakan PDF ini.",
   "job.choose_pdf_many": "Pilih mau diapakan PDF ini, atau gabungkan semua PDF dengan tombol Gabungkan di atas.",
-  "job.merge_here": "Ikut digabung (lihat di atas)."
+  "job.merge_here": "Ikut digabung (lihat di atas).",
+  "job.again": "Konversi juga ke:",
+  "job.pages": "{n} halaman",
+  "job.entries": "Berisi {n} item"
 }

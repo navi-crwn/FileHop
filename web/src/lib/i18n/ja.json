@@ -363,5 +363,8 @@
   "merge.need_two": "結合するには PDF をもう 1 つ追加してください。",
   "job.choose_pdf": "この PDF をどうするか選んでください。",
   "job.choose_pdf_many": "この PDF をどうするか選ぶか、上の結合ボタンですべての PDF をまとめてください。",
-  "job.merge_here": "上の結合に含まれます。"
+  "job.merge_here": "上の結合に含まれます。",
+  "job.again": "ほかの形式にも変換:",
+  "job.pages": "{n} ページ",
+  "job.entries": "中身 {n} 件"
 }
