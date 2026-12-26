@@ -15,6 +15,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Fixed
 
+- **Cards, error messages.** A YAML file that could not be read showed the code `err.yaml_parse` instead of a sentence, and a few other failures showed a short code or an English message from a library. Every failure now shows a plain sentence in your language; the original text, when there is one, sits under "Technical details". A check now fails the build when the code asks for a sentence that is missing from the dictionary. Reason: a code tells you nothing about what to do next.
 - **Images, TIFF.** TIFF files could not be opened in Chrome, Edge and Firefox even though the formats section said they could: the card showed "the browser could not decode this file". FileHop now reads TIFF itself (uncompressed and LZW were tried). Reason: Safari is the only browser that opens TIFF, so everyone else was promised something that did not work.
 
 ## [1.4.0] - 2026-11-16 - A Feedback link to tell us about problems and ideas

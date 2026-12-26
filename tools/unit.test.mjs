@@ -30,7 +30,7 @@ function transpile(rel) {
 }
 
 writeFileSync(join(dir, 'types.mjs'), 'export {};');
-for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts']) {
+for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts', 'errors.ts']) {
   writeFileSync(join(dir, rel.replace('.ts', '.mjs')), transpile(rel));
 }
 
@@ -39,6 +39,7 @@ const actions = await import('file://' + join(dir, 'actions.mjs').replace(/\\/g,
 const pages = await import('file://' + join(dir, 'pages.mjs').replace(/\\/g, '/'));
 const raw = await import('file://' + join(dir, 'raw.mjs').replace(/\\/g, '/'));
 const zip = await import('file://' + join(dir, 'zip.mjs').replace(/\\/g, '/'));
+const errors = await import('file://' + join(dir, 'errors.mjs').replace(/\\/g, '/'));
 
 const PNG_1PX = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=='),
@@ -363,6 +364,7 @@ for (const name of ['Icon', 'JobCard', 'Announcement']) {
     .replace("from './Icon.svelte'", "from './Icon.mjs'")
     .replace("from '../i18n/index.svelte'", "from './i18n-stub.mjs'")
     .replace("from '../core/actions'", "from './actions.mjs'")
+    .replace("from '../core/errors'", "from './errors.mjs'")
     .replace("from '../util/format'", "from './format-stub.mjs'")
     .replace("from '../core/pages'", "from './pages-stub.mjs'")
     .replace("from '../account.svelte'", "from './account-stub.mjs'")
@@ -1205,4 +1207,18 @@ test('CSV export escapes formula cells', async () => {
   assert.match(out, /'=HYPERLINK/);
   assert.match(out, /'\+1\+1/);
   assert.match(out, /\nplain$/);
+});
+
+test('a failed card never shows a raw error code: every code maps to a sentence in every language', () => {
+  const dirL = new URL('../web/src/lib/i18n/', import.meta.url);
+  const dicts = readdirSync(dirL).filter(n => n.endsWith('.json')).map(n => [n, JSON.parse(readFileSync(new URL(n, dirL), 'utf8'))]);
+  assert.equal(errors.errorInfo('yaml_parse:bad indentation at line 2', 'data').key, 'err.yaml_parse');
+  assert.equal(errors.errorInfo('unsupported_target:image/foo', 'image').key, 'err.unsupported');
+  assert.equal(errors.errorInfo('raw_no_preview', 'image').key, 'err.raw_no_preview');
+  const odd = errors.errorInfo('something odd happened', 'data');
+  assert.equal(odd.key, 'err.generic', 'an unknown message becomes a plain sentence');
+  assert.equal(odd.detail, 'something odd happened', 'and the original is kept as a detail');
+  for (const key of errors.ERROR_KEYS) {
+    for (const [name, d] of dicts) assert.ok(typeof d[key] === 'string' && d[key].trim(), `${key} missing in ${name}`);
+  }
 });

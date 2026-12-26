@@ -344,5 +344,8 @@
   "hint.image_gif": "Une image, jusqu'à 256 couleurs. D'un fichier animé, seule la première image est conservée.",
   "hint.image_pdf": "Une page, l'image ajustée à l'A4.",
   "note.raw_preview": "aperçu stocké dans le fichier RAW",
-  "licenses.lgpl": "libheif, qui lit le HEIC, est sous licence LGPL-3.0. C'est un fichier distinct à côté de la page, non modifié, donc remplaçable. Le HEIC est seulement lu, jamais écrit."
+  "licenses.lgpl": "libheif, qui lit le HEIC, est sous licence LGPL-3.0. C'est un fichier distinct à côté de la page, non modifié, donc remplaçable. Le HEIC est seulement lu, jamais écrit.",
+  "err.yaml_parse": "Ce fichier n’est pas un YAML valide. Vérifiez l’indentation et les deux-points, puis réessayez.",
+  "err.generic": "FileHop n’a pas pu convertir ce fichier. Essayez un autre format, ou vérifiez que le fichier s’ouvre sur votre appareil.",
+  "err.details": "Détails techniques"
 }
