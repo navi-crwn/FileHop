@@ -18,7 +18,7 @@ const MAX_RATIO = 250;                // beyond this, treat it as a bomb
 const RATIO_FLOOR = 32 * 1024 * 1024; // …but only once it is big enough to matter
 
 export class ArchiveLimitError extends Error {
-  constructor(kind: 'too_big' | 'ratio' | 'bad_zip' | 'unsafe_path') {
+  constructor(kind: 'too_big' | 'ratio' | 'bad_zip' | 'unsafe_path' | 'damaged') {
     super(`archive_${kind}`);
     this.name = 'ArchiveLimitError';
   }
@@ -67,6 +67,57 @@ export function zipDeclaredSize(buf: Uint8Array): { entries: number; total: numb
     }
   }
   throw new ArchiveLimitError('bad_zip');
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+/** CRC-32 as ZIP stores it. */
+export function crc32(data: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Check every inflated entry against the size and CRC-32 its central directory states. `unzipSync` allocates
+    the size a header declares and silently cuts the data there, so a header that lies about the size gave a
+    truncated file that was then repacked and reported "Done". A mismatch refuses the whole archive. Names that
+    cannot be matched (non-UTF-8 names) and ZIP64 entries are left to the other checks. */
+export function verifyZipEntries(buf: Uint8Array, files: Record<string, Uint8Array>): void {
+  const maxScan = Math.min(buf.length, 65_557);
+  for (let i = buf.length - 22; i >= buf.length - maxScan && i >= 0; i--) {
+    if (!(buf[i] === 0x50 && buf[i + 1] === 0x4b && buf[i + 2] === 0x05 && buf[i + 3] === 0x06)) continue;
+    const dv = new DataView(buf.buffer, buf.byteOffset + i, 22);
+    const entries = dv.getUint16(10, true);
+    const cdOffset = dv.getUint32(16, true);
+    if (cdOffset === 0xffffffff) return;
+    const dec = new TextDecoder();
+    let p = cdOffset;
+    for (let n = 0; n < entries; n++) {
+      if (p + 46 > buf.length) return;
+      if (!(buf[p] === 0x50 && buf[p + 1] === 0x4b && buf[p + 2] === 0x01 && buf[p + 3] === 0x02)) return;
+      const cv = new DataView(buf.buffer, buf.byteOffset + p, 46);
+      const crc = cv.getUint32(16, true);
+      const size = cv.getUint32(24, true);
+      const nameLen = cv.getUint16(28, true);
+      const extraLen = cv.getUint16(30, true);
+      const commentLen = cv.getUint16(32, true);
+      const name = dec.decode(buf.subarray(p + 46, p + 46 + nameLen));
+      const data = files[name];
+      if (data && size !== 0xffffffff && (data.length !== size || crc32(data) !== crc)) {
+        throw new ArchiveLimitError('damaged');
+      }
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    return;
+  }
 }
 
 /** Refuse an archive whose declared expansion is beyond what one tab should hold. */

@@ -1179,3 +1179,30 @@ test('the screen name is never the address: a send code, an id, a query or a fra
   const odd = fb.feedbackUrl('https://hel.ink', '/', '1.0 beta<script>');
   assert.match(odd, /&v=1\.0betascript$/);
 });
+
+test('a ZIP whose header lies about a size is refused, not repacked truncated', () => {
+  const { zipSync, unzipSync } = require('fflate');
+  const big = new Uint8Array(200_000).fill(65);
+  const good = zipSync({ 'big.txt': big, 'small.txt': new TextEncoder().encode('hi') });
+  assert.doesNotThrow(() => zip.verifyZipEntries(good, unzipSync(good)));
+  assert.equal(zip.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  // Say 1000 bytes in the local header (offset 22) and in the central directory (offset 24).
+  const lying = good.slice();
+  const dv = new DataView(lying.buffer);
+  dv.setUint32(22, 1000, true);
+  for (let i = 0; i < lying.length - 4; i++) { // the first central directory entry is big.txt's
+    if (dv.getUint32(i, true) === 0x02014b50) { dv.setUint32(i + 24, 1000, true); break; }
+  }
+  let files;
+  try { files = unzipSync(lying); } catch { return; } // fflate refusing it outright is fine too
+  assert.equal(files['big.txt'].length, 1000, 'fflate cuts the entry at the size the header claims');
+  assert.throws(() => zip.verifyZipEntries(lying, files), /archive_damaged/);
+});
+
+test('CSV export escapes formula cells', async () => {
+  const Papa = require('papaparse');
+  const out = Papa.unparse({ fields: ['a'], data: [['=HYPERLINK("http://evil","x")'], ['+1+1'], ['plain']] }, { escapeFormulae: true });
+  assert.match(out, /'=HYPERLINK/);
+  assert.match(out, /'\+1\+1/);
+  assert.match(out, /\nplain$/);
+});
