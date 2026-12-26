@@ -248,8 +248,14 @@
 
   async function addFiles(files: File[]) {
     if (!files.length) return;
+    const wasEmpty = queue.jobs.length === 0;
     const added = await queue.add(files);
     bump();
+    // on the home page the queue appears under the hero: bring it into view the first time
+    if (wasEmpty && added.length && !dash && !sendPage) {
+      await tick();
+      document.getElementById('convert')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
     if (!added.length) {
       showToast(i18n.t('toast.limit', { added: 0, total: files.length }));
     } else if (added.length < files.length) {
@@ -577,6 +583,15 @@
 
 <a class="skip" href="#main">{i18n.t('nav.skip')}</a>
 
+<!-- one file picker for every Add/Choose button, outside the queue so the home page can hide an empty queue -->
+<input
+  bind:this={fileInput}
+  class="filepicker"
+  type="file"
+  multiple
+  onchange={onInputChange}
+/>
+
 {#snippet tools()}
     {#if sendPage}
       <a class="tbtn primary" href={home}><Icon name="refresh" size={17} /><span class="tlabel">{i18n.t('send.convert')}</span></a>
@@ -634,14 +649,6 @@
 {/snippet}
 
 {#snippet workspace()}
-      <input
-        bind:this={fileInput}
-        class="filepicker"
-        type="file"
-        multiple
-        onchange={onInputChange}
-      />
-
       <section class="queue" aria-labelledby="queue-h">
         <div class="queue-head">
           <h2 id="queue-h">
@@ -910,13 +917,19 @@
         </div>
       </section>
 
+      {#if totalCount > 0}
+        <!-- the converter, right under the drop zone: the explanations of the page come after it -->
+        <div class="converter" id="convert">
+          {@render workspace()}
+        </div>
+      {/if}
+
       <section class="sec two-things" aria-labelledby="two-h">
         <h2 id="two-h">{i18n.t('home.two_title')}</h2>
         <div class="things">
           <article class="thing">
             <h3><Icon name="refresh" size={16} />{i18n.t('home.two_convert_h')}</h3>
             <p>{i18n.t('home.two_convert_p')}</p>
-            <button class="tbtn" type="button" onclick={pickFiles}><Icon name="upload" size={16} />{i18n.t('hero.cta')}</button>
           </article>
           <article class="thing">
             <h3><Icon name="upload" size={16} />{i18n.t('home.two_send_h')}</h3>
@@ -930,8 +943,6 @@
           </article>
         </div>
       </section>
-
-      {@render workspace()}
 
       <section class="sec" aria-labelledby="how-h">
         <h2 id="how-h">{i18n.t('how.title')}</h2>
