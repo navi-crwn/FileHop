@@ -322,7 +322,7 @@ SELF="${BASH_SOURCE[0]:-$0}"
 SELF_DIR="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd || pwd)"
 DIR=''; NAME=''; URL=''; PORT=''; RUN=''; HUB=''; HUB_URL=''; HUB_SECRET="${HOP_SSO_SECRET:-}"; HUB_DIR=''; HUB_PORT=''; APPS=''; APPS_SET=0; JOINING=0; ADMIN=''; DATA=''
 RUN_MODES='foreground (start.sh, default) | systemd (prints the unit and the commands) | docker (compose file) | none'
-HUB_NOTE='  (default standalone: FileHop works without accounts)'
+HUB_NOTE=''
 
 usage() { say "Usage: ./install.sh [options]"; say ""; common_usage; say "      --data DIR          Where the database lives (default <folder>/data)"; }
 while [ $# -gt 0 ]; do
@@ -377,7 +377,7 @@ URL="${URL%/}"
 ask DATA "Where should the database live (sign-ins only; files never reach the server)?" "$DIR/data"
 hub_questions
 hub_join_check   # an install that ran on its own: say what changes when it joins
-JOIN_DB="$(get_env "$DIR/.env" FILEHOP_DB)"
+JOIN_DB=""; [ "$JOINING" = 1 ] && JOIN_DB="$(get_env "$DIR/.env" FILEHOP_DB)"
 RUN_DEFAULT=foreground
 choose RUN "How will it run?" "$RUN_DEFAULT" foreground systemd docker none
 if [ "$RUN" = docker ] && [ "$HAVE_DOCKER" = 0 ]; then die "Docker is not available here. Choose foreground or systemd, or install Docker."; fi
