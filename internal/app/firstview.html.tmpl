@@ -14,15 +14,14 @@ scripts are off, where the one <noscript> sentence stands instead. Change both s
 <section class="hero"><div class="hero-copy"><span class="eyebrow"><i></i>{{t "hero.eyebrow"}}</span>
 <h1>{{t "hero.h1_pre"}}{{if .Break}}<br>{{else}} {{end}}<em class="acc">{{t "hero.h1_accent"}}</em></h1>
 <p class="lead">{{t "hero.lead"}}</p>
-<div class="cta"><button class="tbtn secondary lg hs-js" type="button" tabindex="-1">{{icon "upload" 17}}{{t "hero.cta"}}</button><a class="tbtn lg" href="{{href "/send"}}">{{icon "upload" 17}}{{t "home.send_cta"}}</a><button class="tbtn ghost hs-js" type="button" tabindex="-1">{{icon "gear" 17}}{{t "nav.settings"}}</button>{{template "nojs" .}}</div>
+<div class="cta"><button class="tbtn secondary lg hs-js" type="button" tabindex="-1">{{icon "upload" 17}}{{t "hero.cta"}}</button><button class="tbtn ghost hs-js" type="button" tabindex="-1">{{icon "gear" 17}}{{t "nav.settings"}}</button>{{template "nojs" .}}</div>
 <p class="proof">{{icon "shield" 15}}{{t "hero.proof"}}</p></div>
 <div class="hero-side"><figure class="hero-art" aria-hidden="true"><picture><source srcset="/hop-home/home/filehop-dark.webp" media="(prefers-color-scheme: dark)"><img src="/hop-home/home/filehop-light.webp" alt="" width="200" height="200"></picture></figure>
 <div class="zone hs-js" aria-hidden="true"><div class="halo"></div><div class="zicon">{{icon "upload" 26}}</div><h2>{{t "drop.title"}}</h2><p>{{hint}}</p></div></div></section>
 <section class="sec two-things"><h2>{{t "home.two_title"}}</h2><div class="things">
-<article class="thing"><h3>{{icon "refresh" 16}}{{t "home.two_convert_h"}}</h3><p>{{t "home.two_convert_p"}}</p><button class="tbtn hs-js" type="button" tabindex="-1">{{icon "upload" 16}}{{t "hero.cta"}}</button></article>
-<article class="thing"><h3>{{icon "upload" 16}}{{t "home.two_send_h"}}</h3><p>{{t "home.two_send_p"}}</p><ol class="thing-steps"><li>{{t "home.two_send_s1"}}</li><li>{{t "home.two_send_s2"}}</li><li>{{t "home.two_send_s3"}}</li></ol><a class="tbtn secondary" href="{{href "/send"}}">{{t "home.two_send_cta"}}</a></article>
+<article class="thing"><h3>{{icon "refresh" 16}}{{t "home.two_convert_h"}}</h3><p>{{t "home.two_convert_p"}}</p></article>
+<article class="thing"><h3>{{icon "upload" 16}}{{t "home.two_send_h"}}</h3><p>{{t "home.two_send_p"}}</p><ol class="thing-steps"><li>{{t "home.two_send_s1"}}</li><li>{{t "home.two_send_s2"}}</li><li>{{t "home.two_send_s3"}}</li></ol><a class="tbtn secondary" href="{{href "/send"}}">{{t "send.nav"}}</a></article>
 </div></section>
-<section class="queue hs-js" aria-hidden="true"><div class="queue-head"><h2>{{t "queue.title"}}</h2><span class="spacer"></span></div><p class="queue-empty">{{t "queue.empty"}}<button class="tbtn primary empty-add" type="button" tabindex="-1">{{icon "plus" 17}}{{t "nav.add"}}</button></p></section>
 <section class="sec"><h2>{{t "how.title"}}</h2><div class="steps">
 <article class="step"><span class="n">01</span><h3>{{t "how.s1_h"}}</h3><p>{{t "how.s1_p"}}</p></article>
 <article class="step"><span class="n">02</span><h3>{{t "how.s2_h"}}</h3><p>{{t "how.s2_p"}}</p></article>
@@ -40,7 +39,7 @@ scripts are off, where the one <noscript> sentence stands instead. Change both s
 
 {{define "footer"}}<footer class="ft"><a class="ft-part" href="https://hel.ink" rel="noopener"><img src="/hop-id-mark.png" alt="" width="20" height="20"><span>{{partOf}}</span></a>
 <div class="ft-grid"><div class="ft-col ft-brand"><b><img src="/mark.svg" alt="" width="20" height="20"><span class="hop-name hop-name-filehop">FileHop</span></b><p>{{t "footer.note"}}</p></div>
-<div class="ft-col"><h2 class="ft-h">{{t "footer.support"}}</h2><nav aria-label="{{t "footer.support"}}"><a href="{{href "/send"}}">{{t "send.footer_link"}}</a><a href="{{href "/changelog"}}">{{t "footer.changelog"}}</a><a href="https://github.com/navi-crwn/FileHop" rel="noopener">{{t "footer.source"}}</a>{{if .Feedback}}<a href="{{.Feedback}}" target="_blank" rel="noopener">{{t "footer.feedback"}}</a>{{end}}</nav></div>
+<div class="ft-col"><h2 class="ft-h">{{t "footer.support"}}</h2><nav aria-label="{{t "footer.support"}}"><a href="{{href "/send"}}">{{t "send.nav"}}</a><a href="{{href "/changelog"}}">{{t "footer.changelog"}}</a><a href="https://github.com/navi-crwn/FileHop" rel="noopener">{{t "footer.source"}}</a>{{if .Feedback}}<a href="{{.Feedback}}" target="_blank" rel="noopener">{{t "footer.feedback"}}</a>{{end}}</nav></div>
 <div class="ft-col"><h2 class="ft-h">{{t "footer.policies"}}</h2><nav aria-label="{{t "footer.policies"}}"><a href="https://hel.ink/terms" rel="noopener">{{t "footer.terms"}}</a></nav></div>
 <div class="ft-col"><h2 class="ft-h">{{t "footer.family"}}</h2><nav aria-label="{{t "footer.family"}}">{{range .Family}}<a href="{{.URL}}" rel="noopener"><img src="{{.Mark}}" alt="" width="16" height="16">{{.Name}}</a>{{end}}</nav></div></div>
 <p class="ft-copy">© 2026 navi-crwn · MIT License</p></footer>{{end}}
