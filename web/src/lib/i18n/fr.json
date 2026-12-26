@@ -64,8 +64,8 @@
   "job.saved": "{pct}% plus léger",
   "job.bigger": "{pct}% plus lourd",
   "job.same_size": "même taille",
-  "job.mismatch": "Nom ≠ contenu",
-  "job.mismatch_title": "Le nom du fichier suggère un autre type que les octets à l'intérieur. FileHop a lu les octets, et ce sont eux qui comptent.",
+  "job.mismatch": "Le type ne correspond pas au nom",
+  "job.mismatch_title": "Le nom se termine par .{ext}, mais le contenu est du {label}. FileHop se fie au contenu et propose donc des conversions {label}.",
   "job.detected": "Détecté",
   "job.hashing": "Calcul de l'empreinte",
   "group.image": "Images",
@@ -347,5 +347,9 @@
   "licenses.lgpl": "libheif, qui lit le HEIC, est sous licence LGPL-3.0. C'est un fichier distinct à côté de la page, non modifié, donc remplaçable. Le HEIC est seulement lu, jamais écrit.",
   "err.yaml_parse": "Ce fichier n’est pas un YAML valide. Vérifiez l’indentation et les deux-points, puis réessayez.",
   "err.generic": "FileHop n’a pas pu convertir ce fichier. Essayez un autre format, ou vérifiez que le fichier s’ouvre sur votre appareil.",
-  "err.details": "Détails techniques"
+  "err.details": "Détails techniques",
+  "job.mismatch_plain": "Le nom laisse penser à un autre type, mais le contenu est du {label}. FileHop se fie au contenu.",
+  "err.pdf_damaged": "Ce PDF est endommagé ou n’est pas vraiment un PDF. Ouvrez-le sur votre appareil, enregistrez-le de nouveau en PDF, puis réessayez.",
+  "err.pdf_encrypted": "Ce PDF est protégé par un mot de passe, FileHop ne peut donc pas le modifier. Retirez d’abord le mot de passe dans votre application PDF.",
+  "err.office_unsupported": "Les documents Office (.xlsx, .docx, .pptx, etc.) ne sont pas encore pris en charge. Enregistrez la feuille en CSV dans votre tableur, puis déposez le CSV ici."
 }

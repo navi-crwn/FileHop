@@ -1222,3 +1222,20 @@ test('a failed card never shows a raw error code: every code maps to a sentence 
     for (const [name, d] of dicts) assert.ok(typeof d[key] === 'string' && d[key].trim(), `${key} missing in ${name}`);
   }
 });
+
+test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {
+  assert.equal(errors.errorInfo('Invalid PDF structure.', 'pdf').key, 'err.pdf_damaged');
+  assert.equal(errors.errorInfo('Input document to `PDFDocument.load` is encrypted.', 'pdf').key, 'err.pdf_encrypted');
+  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'doc.xlsx').key, 'err.office_unsupported');
+  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'real.zip').key, 'err.archive_bad_zip');
+  // an .xlsx is a ZIP inside: that is not a lying name
+  const ZIP_EMPTY = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal((await detect.detectFile(new File([ZIP_EMPTY], 'doc.xlsx'))).mismatch, false);
+  const lying = await detect.detectFile(new File([PNG_1PX], 'notes.txt'));
+  const { body } = render(JobCard, { props: {
+    job: { id: 'm', file: new File([PNG_1PX], 'notes.txt'), name: 'notes.txt', size: 10, det: lying, action: 'image:webp', opts: {}, status: 'queued', progress: 0 },
+    pdfCount: 0, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {}
+  } });
+  assert.ok(!body.includes('≠'), 'no cryptic symbol');
+  assert.ok(body.includes('The name ends in .TXT, but the file inside is PNG'), 'the card says it in words');
+});

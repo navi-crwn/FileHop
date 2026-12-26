@@ -64,8 +64,8 @@
   "job.saved": "{pct}% 小さくなりました",
   "job.bigger": "{pct}% 大きくなりました",
   "job.same_size": "同じサイズ",
-  "job.mismatch": "名前 ≠ 中身",
-  "job.mismatch_title": "ファイル名が示す形式と、中のバイトが違います。FileHop はバイトを読みました。決めるのはバイトです。",
+  "job.mismatch": "名前と中身の形式が違います",
+  "job.mismatch_title": "名前は .{ext} で終わっていますが、中身は {label} です。FileHop は中身を基準にするので、{label} の変換を表示しています。",
   "job.detected": "判定",
   "job.hashing": "ハッシュを計算中",
   "group.image": "画像",
@@ -347,5 +347,9 @@
   "licenses.lgpl": "HEIC を読む libheif は LGPL-3.0 です。ページの隣に置かれた別ファイルで、改変しておらず、差し替えられます。HEIC は読み取り専用で、書き出しはしません。",
   "err.yaml_parse": "このファイルは正しい YAML ではありません。インデントとコロンを確認してから、もう一度お試しください。",
   "err.generic": "FileHop はこのファイルを変換できませんでした。別の形式を試すか、このファイルが端末で開けるか確認してください。",
-  "err.details": "技術的な詳細"
+  "err.details": "技術的な詳細",
+  "job.mismatch_plain": "名前からは別の形式に見えますが、中身は {label} です。FileHop は中身を基準にします。",
+  "err.pdf_damaged": "この PDF は壊れているか、実際には PDF ではありません。端末で開いて PDF として保存し直してから、もう一度お試しください。",
+  "err.pdf_encrypted": "この PDF はパスワードで保護されているため、FileHop では変更できません。先に PDF アプリでパスワードを解除してください。",
+  "err.office_unsupported": "Office 文書（.xlsx、.docx、.pptx など）にはまだ対応していません。表計算アプリでシートを CSV として保存し、その CSV をここにドロップしてください。"
 }

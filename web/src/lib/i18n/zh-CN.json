@@ -64,8 +64,8 @@
   "job.saved": "小了 {pct}%",
   "job.bigger": "大了 {pct}%",
   "job.same_size": "大小相同",
-  "job.mismatch": "名称 ≠ 内容",
-  "job.mismatch_title": "文件名暗示的类型与内部的字节并不一致。FileHop 以字节为准，真正决定类型的也是字节。",
+  "job.mismatch": "类型与文件名不符",
+  "job.mismatch_title": "文件名以 .{ext} 结尾，但内容其实是 {label}。FileHop 以内容为准，所以提供 {label} 的转换。",
   "job.detected": "已识别",
   "job.hashing": "计算哈希",
   "group.image": "图片",
@@ -347,5 +347,9 @@
   "licenses.lgpl": "读取 HEIC 的 libheif 采用 LGPL-3.0。它是页面旁边独立且未修改的文件，因此可以替换。HEIC 只读取，从不写入。",
   "err.yaml_parse": "这个文件不是有效的 YAML。请检查缩进和冒号，然后再试一次。",
   "err.generic": "FileHop 无法转换这个文件。请换一种格式，或确认这个文件能在你的设备上打开。",
-  "err.details": "技术细节"
+  "err.details": "技术细节",
+  "job.mismatch_plain": "文件名看起来是另一种类型，但内容其实是 {label}。FileHop 以内容为准。",
+  "err.pdf_damaged": "这个 PDF 已损坏，或者其实不是 PDF。请在设备上打开并重新另存为 PDF，然后再试一次。",
+  "err.pdf_encrypted": "这个 PDF 有密码保护，FileHop 无法修改它。请先在 PDF 应用中移除密码。",
+  "err.office_unsupported": "暂不支持 Office 文档（.xlsx、.docx、.pptx 等）。请在表格软件中把工作表另存为 CSV，再把 CSV 拖到这里。"
 }

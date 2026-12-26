@@ -77,6 +77,12 @@
     };
   });
 
+  // the name says one thing, the bytes another: say both, in words
+  const nameExt = $derived((/\.([a-z0-9]{1,8})$/i.exec(job.name)?.[1] ?? '').toUpperCase());
+  const mismatchText = $derived(
+    nameExt ? i18n.t('job.mismatch_title', { ext: nameExt, label: job.det.label }) : i18n.t('job.mismatch_plain', { label: job.det.label })
+  );
+
   // never a raw code or a library's own sentence: see core/errors.ts
   const err = $derived(errorInfo(job.error, job.det.category, job.name));
   const errText = $derived(err.key ? i18n.t(err.key) : '');
@@ -132,7 +138,7 @@
       <span class="fname" title={job.name}>{job.name}</span>
       <span class="badge">{job.det.label}</span>
       {#if job.det.mismatch}
-        <span class="badge warn" title={i18n.t('job.mismatch_title')}>{i18n.t('job.mismatch')}</span>
+        <span class="badge warn" title={mismatchText}>{i18n.t('job.mismatch')}</span>
       {/if}
       {#if absorbed || job.status === 'merged'}
         <span class="badge">{i18n.t('job.absorbed')}</span>
@@ -158,6 +164,10 @@
         <span>{i18n.t('note.raw_preview')}</span>
       {/if}
     </div>
+
+    {#if job.det.mismatch}
+      <p class="muted small mismatch-note">{mismatchText}</p>
+    {/if}
 
     {#if mergeNames.length > 1 && job.status !== 'done'}
       <p class="merge-list" title={mergeNames.join(', ')}>
@@ -332,6 +342,7 @@
     word-break: break-word;
   }
   .merge-list strong { color: var(--text); font-weight: 600; }
+  .mismatch-note { margin: 2px 0 0; max-width: 60ch; }
   .err-detail { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .err-detail summary { cursor: pointer; }
   .err-detail code { display: block; margin-top: 4px; word-break: break-word; white-space: pre-wrap; }

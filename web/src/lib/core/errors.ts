@@ -25,8 +25,10 @@ const ALIASES: Record<string, string> = {
 /** every key errorInfo can return, for the i18n check */
 export const ERROR_KEYS = [
   ...KNOWN_ERRORS.map(c => `err.${c}`),
-  'err.unsupported', 'err.generic'
+  'err.unsupported', 'err.generic', 'err.pdf_damaged', 'err.pdf_encrypted', 'err.office_unsupported'
 ];
+
+const OFFICE = /\.(xlsx|xlsm|docx|pptx|odt|ods|odp)$/i;
 
 export interface ErrorInfo {
   /** dictionary key of the sentence to show */
@@ -40,7 +42,16 @@ export function errorInfo(error: string | undefined, category: string, fileName 
   const colon = error.indexOf(':');
   const head = (colon >= 0 ? error.slice(0, colon) : error).replace(/[^a-z0-9_]/gi, '');
   const rest = colon >= 0 ? error.slice(colon + 1).trim() : '';
+  // An Office document is a ZIP inside: whatever the ZIP reader says, the honest answer is
+  // that FileHop does not open spreadsheets and Word files yet.
+  if (OFFICE.test(fileName) && (head.startsWith('archive_') || head === 'list_unsupported' || head === 'unsupported_source')) {
+    return { key: 'err.office_unsupported', detail: '' };
+  }
   if ((KNOWN_ERRORS as readonly string[]).includes(head)) return { key: `err.${head}`, detail: '' };
   if (head in ALIASES) return { key: ALIASES[head], detail: '' };
+  if (category === 'pdf') {
+    if (/encrypt|password/i.test(error)) return { key: 'err.pdf_encrypted', detail: error };
+    return { key: 'err.pdf_damaged', detail: error };
+  }
   return { key: 'err.generic', detail: error === head ? error : rest || error };
 }
