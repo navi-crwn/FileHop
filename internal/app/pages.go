@@ -240,7 +240,7 @@ func firstView(view, lang string, dict map[string]string, q, hub, feedback strin
 			return template.HTML(html.EscapeString(hintPre) + "<kbd>Ctrl/⌘ V</kbd>" + html.EscapeString(hintPost))
 		},
 		"partOf": func() template.HTML {
-			return template.HTML(html.EscapeString(partPre) + "<b>Hop Easy Link</b>" + html.EscapeString(partPost))
+			return template.HTML(html.EscapeString(partPre) + "<b>HEL.ink</b>" + html.EscapeString(partPost))
 		},
 		// the family list is filled in per request (App.fillFamily): the hub's registry is read after this
 		"family": func(size int) template.HTML { return template.HTML(familySlot(size)) },

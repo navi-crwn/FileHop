@@ -847,6 +847,12 @@ test('FAMILY in App.svelte equals the family manifest, without FileHop, and carr
 
 /* No link a person clicks goes to the public hel.ink apps; family, Help, Terms,
    Announcements and "Part of" follow the hub (account.family / account.hubUrl) or are left out. */
+test('"Part of" names HEL.ink, never the old long name', () => {
+  const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  assert.ok(!src.includes('Hop Easy Link'));
+  assert.equal((src.match(/\{#if i > 0\}<b>HEL\.ink<\/b>\{\/if\}/g) ?? []).length, 2, 'sidebar and footer');
+});
+
 test('App.svelte links to the configured hub and its apps, never to *.hel.ink', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   assert.equal(src.match(/href="https?:\/\/([a-z]+\.)?hel\.ink[^"]*"/g), null);
@@ -1175,7 +1181,7 @@ test('for a signed-in person the logo, Convert and the main button of /send lead
   assert.match(src, /\{#if !dash\}<a href="\/dashboard">\{i18n\.t\('dash\.nav'\)\}<\/a>\{\/if\}/);
   assert.doesNotMatch(src, /href=\{dash \? '\/dashboard' : '\/'\}/);
 });
-/* U-2: the sidebar foot is the same in every HOP app, one item per line in a fixed order, then "Part of Hop Easy Link";
+/* U-2: the sidebar foot is the same in every HOP app, one item per line in a fixed order, then "Part of HEL.ink";
    FileHop writes it twice (the Svelte app and the first view the server paints on /send), and both must agree. */
 const footItems = (html) => {
   const start = html.indexOf('<nav class="shell-side-foot"');
@@ -1211,7 +1217,7 @@ test('the sidebar foot lists Help, Feedback, Terms, Privacy, Changelog, GitHub, 
   assert.doesNotMatch(side, /shell-side-foot[\s\S]*ft-link[\s\S]*<\/aside>/);
   assert.doesNotMatch(fvSide, /shell-side-foot[\s\S]*ft-link[\s\S]*<\/aside>/);
 });
-test('"Part of Hop Easy Link" comes right after the foot, as the last element of the dashboard sidebar, and the first view has it too', () => {
+test('"Part of HEL.ink" comes right after the foot, as the last element of the dashboard sidebar, and the first view has it too', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const from = src.indexOf('<aside class="shell-side"');
   const side = src.slice(from, src.indexOf('</aside>', from));
