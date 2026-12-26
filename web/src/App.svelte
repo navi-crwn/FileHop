@@ -914,7 +914,7 @@
     {#if feedbackHub}
       <a class="ft-part" href={feedbackHub} rel="noopener">
         <img src="/hop-id-mark.png" alt="" width="20" height="20" />
-        <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>Hop Easy Link</b>{/if}{part}{/each}</span>
+        <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>HEL.ink</b>{/if}{part}{/each}</span>
       </a>
     {/if}
   </aside>
@@ -1087,7 +1087,7 @@
         {#if feedbackHub}
           <a class="ft-part" href={feedbackHub} rel="noopener">
             <img src="/hop-id-mark.png" alt="" width="20" height="20" />
-            <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>Hop Easy Link</b>{/if}{part}{/each}</span>
+            <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>HEL.ink</b>{/if}{part}{/each}</span>
           </a>
         {/if}
         <div class="ft-grid">

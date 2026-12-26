@@ -97,6 +97,23 @@ func TestFamilyLinksFollowTheHub(t *testing.T) {
 	}
 }
 
+// "Part of HEL.ink" names the site by its name and links to the hub this FileHop is connected to.
+func TestPartOfNamesHELinkAndLinksToTheHub(t *testing.T) {
+	_, srv := builtHubApp(t, true, nil)
+	for _, path := range []string{"/", "/send", "/changelog", "/changelog?lang=de"} {
+		_, body := fetchPage(t, srv.URL+path)
+		// old release notes may still quote the former name; the page's own words may not
+		for _, m := range regexp.MustCompile(`(?s)<a class="ft-part".*?</a>`).FindAllString(body, -1) {
+			if strings.Contains(m, "Hop Easy Link") {
+				t.Errorf("%s: \"Part of\" still says Hop Easy Link", path)
+			}
+		}
+		if !regexp.MustCompile(`<a class="ft-part" href="https://id\.family\.example" rel="noopener">.*?<b>HEL\.ink</b>`).MatchString(body) {
+			t.Errorf("%s: no \"Part of HEL.ink\" linking to the hub", path)
+		}
+	}
+}
+
 // Without a hub there is no family: no family list, no Help/Terms/Announcements on hel.ink, no "Part of".
 func TestNoHubNoFamilyLinks(t *testing.T) {
 	_, srv := builtHubApp(t, false, nil)
