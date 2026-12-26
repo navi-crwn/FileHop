@@ -1306,3 +1306,15 @@ test('a finished card names its output file and keeps the format choices for ano
   assert.equal(job.result.name, 'photo.webp');
   assert.equal(q.again(job, 'pdf:merge'), undefined, 'merge is never a per-file conversion');
 });
+
+test('on the home page the converter sits right under the hero, before the explanations, and only with files', () => {
+  const app = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  const home = app.slice(app.indexOf("{#if !dash && !sendPage}"));
+  const conv = home.indexOf('<div class="converter" id="convert">');
+  assert.ok(conv > home.indexOf('<section class="hero">'), 'after the hero');
+  assert.ok(conv < home.indexOf('class="sec two-things"'), 'before "Two things FileHop does"');
+  assert.match(home, /\{#if totalCount > 0\}\s*<!--[^>]*-->\s*<div class="converter"/, 'an empty queue is not drawn on the home page');
+  const ws = app.slice(app.indexOf('{#snippet workspace()}'), app.indexOf('{/snippet}', app.indexOf('{#snippet workspace()}')));
+  assert.ok(!ws.includes('type="file"'), 'the file picker does not live inside the queue');
+  assert.equal((app.match(/type="file"/g) ?? []).length, 1, 'one file picker for every button');
+});

@@ -370,6 +370,10 @@ main { flex: 1; width: 100%; }
 
 /* ---------- queue ---------- */
 .queue { margin-top: 34px; }
+/* home page: the converter is its own area right under the hero, set apart from the explanations below */
+.converter { scroll-margin-top: 84px; margin: 28px 0 8px; padding: 6px 22px 22px; border: 1px solid var(--line-2); border-radius: var(--radius); background: color-mix(in oklab, var(--panel) 82%, transparent); }
+.converter .queue { margin-top: 16px; }
+@media (max-width: 640px) { .converter { padding: 4px 12px 14px; margin-top: 18px; } }
 .queue-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .queue-head h2 { font-size: 15px; font-weight: 700; letter-spacing: 0; display: flex; align-items: center; gap: 8px; }
 .queue-head .count { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font: 600 11px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); border-radius: 999px; border: 1px solid var(--line-2); }
