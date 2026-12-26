@@ -1329,3 +1329,17 @@ test('the home page copy has no developer jargon in any language', () => {
     for (const k of keys) assert.ok(!jargon.test(d[k]), `${n} ${k}: ${d[k]}`);
   }
 });
+
+test('Send has one name everywhere, and the hero has no second Send button', () => {
+  const app = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  const links = [...app.matchAll(/<a [^>]*href=\{withLang\('\/send'\)\}[^>]*>([\s\S]*?)<\/a>/g)].map(m => m[1]);
+  assert.ok(links.length >= 4);
+  for (const l of links) assert.match(l, /i18n\.t\('send\.nav'\)/, `a Send link with another label: ${l}`);
+  const hero = app.slice(app.indexOf('<section class="hero">'), app.indexOf('</section>', app.indexOf('<section class="hero">')));
+  assert.ok(!hero.includes("'/send'"), 'the hero offers converting; Send is in the bar and the card below');
+  const dirL = new URL('../web/src/lib/i18n/', import.meta.url);
+  for (const n of readdirSync(dirL).filter(f => f.endsWith('.json'))) {
+    const d = JSON.parse(readFileSync(new URL(n, dirL), 'utf8'));
+    assert.equal(d['send.nav'], d['home.two_send_h'], `${n}: the link says what the section is called`);
+  }
+});

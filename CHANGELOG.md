@@ -9,6 +9,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 
 
+
 ### Added
 
 - **Cards, convert again.** A finished card keeps the other formats under "Also convert to:". Picking one adds a new card for the same file right under it, and the first result stays downloadable. Reason: converting one file to a second format meant removing it and adding it again.
@@ -21,6 +22,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Changed
 
+- **Send, one name.** The top bar, the sidebar, the dashboard card, the home page and the footer all call it "Send to another device" now (it was Send, Send to another device, Start sending, Open Send and Send between devices), and the tab title matches. The second Send button next to "Choose files" at the top of the home page is gone; Send stays in the top bar, in its own section below and in the footer. Reason: five names made it look like five different features.
 - **Home page, wording.** The home page, the privacy box and the settings speak plainly: "Your files never leave this device" instead of "Watch the Network tab", "Big files won't freeze the page" instead of "off the main thread", "Everything happens inside this browser tab" instead of File API and blob URL, and "Not supported yet: Word and Excel files, RAR and 7z archives, video and audio" without pandoc, WASM or WebCodecs. "Engine & settings" is "Settings", the red "Drop everything" is "Clear all files from this tab", and the out-of-memory message no longer mentions a "max width" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing.
 - **Home page, converter.** The list of your files now appears right under the drop area, in its own framed box, and the page scrolls to it when you add the first file. The explanations ("Two things FileHop does", "Three steps", formats) come after it, and an empty list is not shown on the home page. The extra "Choose files" button in "Two things FileHop does" is gone. Reason: the list used to appear in the middle of the marketing text, between two explanation sections.
 - **Cards, result line.** A finished card now shows the name of the file you will download (for example photo.webp) next to its size, and "pages" and "entries" are translated ("3 pages", "12 items inside"). Reason: the result said only "2.4 KB, 31% smaller", so it was not clear what came out.

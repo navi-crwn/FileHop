@@ -850,7 +850,7 @@
           <section class="dash-card" aria-labelledby="sendcard-h">
             <h2 id="sendcard-h">{i18n.t('dash.send_card_h')}</h2>
             <p class="acc-note">{i18n.t('dash.send_card_p')}</p>
-            <a class="tbtn" href={withLang('/send')}><Icon name="upload" size={17} />{i18n.t('dash.send_card_cta')}</a>
+            <a class="tbtn" href={withLang('/send')}><Icon name="upload" size={17} />{i18n.t('send.nav')}</a>
           </section>
           <section class="dash-card" aria-labelledby="acc-h">
             <h2 id="acc-h">{i18n.t('dash.account')}</h2>
@@ -898,9 +898,6 @@
             <button class="tbtn secondary lg" type="button" onclick={pickFiles}>
               <Icon name="upload" size={17} />{i18n.t('hero.cta')}
             </button>
-            <a class="tbtn lg" href={withLang('/send')}>
-              <Icon name="upload" size={17} />{i18n.t('home.send_cta')}
-            </a>
             <button class="tbtn ghost" type="button" onclick={() => (settingsOpen = true)}>
               <Icon name="gear" size={17} />{i18n.t('nav.settings')}
             </button>
@@ -939,7 +936,7 @@
               <li>{i18n.t('home.two_send_s2')}</li>
               <li>{i18n.t('home.two_send_s3')}</li>
             </ol>
-            <a class="tbtn secondary" href={withLang('/send')}>{i18n.t('home.two_send_cta')}<Icon name="arrow" size={16} /></a>
+            <a class="tbtn secondary" href={withLang('/send')}>{i18n.t('send.nav')}<Icon name="arrow" size={16} /></a>
           </article>
         </div>
       </section>
@@ -1004,7 +1001,7 @@
           <div class="ft-col">
             <h2 class="ft-h">{i18n.t('footer.support')}</h2>
             <nav aria-label={i18n.t('footer.support')}>
-              <a href={withLang('/send')}>{i18n.t('send.footer_link')}</a>
+              <a href={withLang('/send')}>{i18n.t('send.nav')}</a>
               <a href={withLang('/changelog')}>{i18n.t('footer.changelog')}</a>
               <a href="https://github.com/navi-crwn/FileHop" rel="noopener">{i18n.t('footer.source')}</a>
               {#if feedback}<a href={feedback} target="_blank" rel="noopener">{i18n.t('footer.feedback')}</a>{/if}
