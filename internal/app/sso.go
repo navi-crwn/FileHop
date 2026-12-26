@@ -276,6 +276,12 @@ func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.cfg.SSOEnabled() {
 		out["hub_url"] = a.cfg.SSOURL
+		// the HOP family as this installation's hub lists it (family.go): the page links to these, never to hel.ink
+		fam := []map[string]string{}
+		for _, f := range a.familyApps() {
+			fam = append(fam, map[string]string{"slug": f.Slug, "url": f.URL})
+		}
+		out["family"] = fam
 		// Signing out goes through the hub, which walks every app's logout in
 		// turn; return= brings the person back to this app afterwards.
 		out["logout_url"] = a.cfg.SSOURL + "/logout"

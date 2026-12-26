@@ -164,7 +164,7 @@ func TestFirstViewUsesTheAppsOwnWords(t *testing.T) {
 				return d[k]
 			}})
 			// with a hub address, so the Feedback words are looked up too
-			if err := tm.ExecuteTemplate(io.Discard, p.View, firstViewData{"EN", false, changeFamily, "https://hub.example/feedback", "https://hub.example", "", ""}); err != nil {
+			if err := tm.ExecuteTemplate(io.Discard, p.View, firstViewData{"EN", false, "https://hub.example/feedback", "https://hub.example", "", ""}); err != nil {
 				t.Fatal(err)
 			}
 			for k := range missing {

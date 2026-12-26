@@ -53,6 +53,9 @@ type App struct {
 	origin  string      // the site address index.html states (canonical, sitemap)
 	send    sendHub
 	px      pixelGate
+	// the hub's app registry for the family list (family.go); famClient is replaced in tests
+	famReg    famRegCache
+	famClient *http.Client
 }
 
 // New builds the handler. static is the built browser app (web/dist).
