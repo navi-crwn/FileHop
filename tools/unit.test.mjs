@@ -388,7 +388,7 @@ writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n}
 writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
 writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
-writeFileSync(join(dir, 'account-stub.mjs'), 'export const account = { signedIn: false, pixelhop: null };');
+writeFileSync(join(dir, 'account-stub.mjs'), 'export const account = { signedIn: false, pixelhop: null, family: [] };');
 writeFileSync(join(dir, 'pixelhop.mjs'), ts.transpileModule(readFileSync(new URL('../web/src/lib/core/pixelhop.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 writeFileSync(join(dir, 'announcements.mjs'), ts.transpileModule(readFileSync(new URL('../web/src/lib/announcements.ts', import.meta.url), 'utf8'),
@@ -428,6 +428,31 @@ test('Save to PixelHop shows only for a signed-in person, when it is on, on a re
   assert.ok(!html(job('in.json', 'application/json', 1000)).includes('save-px'), 'a JSON result is not offered');
   assert.ok(!html(job('in.png', 'image/png', 21 << 20)).includes('save-px'), 'over the cap is not offered');
   accountStub.signedIn = false; accountStub.pixelhop = null;
+});
+
+/* When Save to PixelHop is not set up on this FileHop, a signed-in person with a picture result is told why
+   (a closed "Where is Save to PixelHop?" fold) instead of the action silently missing. */
+test('Save to PixelHop explains itself when it is not set up', () => {
+  const noop = () => {};
+  const job = (name, type) => ({ id: 'j', file: new File(['x'], 'in.jpg'), name: 'in.jpg', size: 10, det: { mime: 'image/jpeg' }, action: 'webp', opts: {}, status: 'done', progress: 1,
+    result: { blob: new Blob(['x'], { type }), name, size: 1000, saving: 0 } });
+  const html = (j) => render(JobCard, { props: { job: j, pdfCount: 0, onAction: noop, onOpt: noop, onRun: noop, onCancel: noop, onRemove: noop, onDownload: noop } }).body;
+  const png = job('in.png', 'image/png');
+  assert.ok(!html(png).includes('px-off'), 'a guest is not told about it');
+  accountStub.signedIn = true;
+  const off = html(png);
+  assert.ok(off.includes('px-off') && off.includes(en['save.off_title'].replace(/[“”]/g, (c) => c)), 'signed in, switched off: the fold');
+  assert.ok(!off.includes('save-px'), 'and no dead action');
+  assert.ok(!off.includes('Open PixelHop'), 'no PixelHop link when the hub lists none');
+  accountStub.family = [{ slug: 'pixelhop', url: 'https://pics.family.example' }];
+  assert.ok(html(png).includes('href="https://pics.family.example"'), 'a link to this family\'s PixelHop');
+  accountStub.hubUrl = 'https://id.family.example/';
+  assert.ok(html(png).includes('href="https://id.family.example/apps/pixelhop"'), 'through the hub launcher when there is a hub');
+  delete accountStub.hubUrl;
+  assert.ok(!html(job('in.json', 'application/json')).includes('px-off'), 'nothing for a result PixelHop would not take');
+  accountStub.pixelhop = { url: 'https://pixel.example.org', max: 20 << 20 };
+  assert.ok(!html(png).includes('px-off'), 'switched on: the action instead');
+  accountStub.signedIn = false; accountStub.pixelhop = null; accountStub.family = [];
 });
 
 function cardButtons(job, jobs) {

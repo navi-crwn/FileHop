@@ -340,6 +340,8 @@
   "save.err_failed": "Gagal menyimpan ke PixelHop. FileHop tidak menyimpan apa pun.",
   "save.err_unsure": "PixelHop tidak menjawab tepat waktu. Berkas ini mungkin sudah ada di perpustakaan PixelHop Anda: periksa di sana sebelum mencoba lagi.",
   "save.err_busy": "FileHop sedang sibuk menyimpan berkas lain. Coba lagi sebentar lagi.",
+  "save.off_title": "Di mana “Simpan ke PixelHop”?",
+  "save.off_body": "Simpan langsung ke PixelHop belum diaktifkan di FileHop ini. Unduh gambarnya, lalu unggah di PixelHop. Pengelola situs ini bisa mengaktifkannya.",
   "send.err_handshake_stalled": "Kedua perangkat tersambung tetapi tidak selesai saling memeriksa. Mulai ulang.",
   "dash.nav": "Dasbor",
   "announce.title": "Pengumuman",
