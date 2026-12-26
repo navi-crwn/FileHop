@@ -6,7 +6,7 @@
   "app.needs_js": "FileHop には JavaScript が必要です。ブラウザで有効にしてから、このページを再読み込みしてください。",
   "nav.add": "ファイルを追加",
   "nav.queue": "キュー",
-  "nav.settings": "エンジンと設定",
+  "nav.settings": "設定",
   "nav.presets": "プリセット",
   "nav.theme": "テーマ",
   "nav.language": "言語",

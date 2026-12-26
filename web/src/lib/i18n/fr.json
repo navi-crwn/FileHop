@@ -6,7 +6,7 @@
   "app.needs_js": "FileHop a besoin de JavaScript. Activez-le dans votre navigateur, puis rechargez cette page.",
   "nav.add": "Ajouter des fichiers",
   "nav.queue": "File d'attente",
-  "nav.settings": "Moteur et réglages",
+  "nav.settings": "Réglages",
   "nav.presets": "Préréglages",
   "nav.theme": "Thème",
   "nav.language": "Langue",

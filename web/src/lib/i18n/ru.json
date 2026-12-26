@@ -6,7 +6,7 @@
   "app.needs_js": "Для работы FileHop нужен JavaScript. Включите его в браузере и перезагрузите эту страницу.",
   "nav.add": "Добавить файлы",
   "nav.queue": "Очередь",
-  "nav.settings": "Движок и настройки",
+  "nav.settings": "Настройки",
   "nav.presets": "Профили",
   "nav.theme": "Тема",
   "nav.language": "Язык",
