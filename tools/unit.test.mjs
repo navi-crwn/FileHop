@@ -246,6 +246,22 @@ test('Convert all to… offers the formats the waiting files can become, with ho
   assert.equal(actions.allToEligible(j('image', 'png', 'error', 'image:webp')), true, 'a failed file can be changed');
 });
 
+/* Pick pages: a tap on a page picture writes the shortest range text, and the box decides what is picked. */
+test('pagesToSpec writes the shortest ranges, and pickedPages reads the box back', () => {
+  assert.equal(pages.pagesToSpec([0, 1, 2, 6]), '1-3,7');
+  assert.equal(pages.pagesToSpec(new Set([4, 1, 2])), '2-3,5');
+  assert.equal(pages.pagesToSpec([3]), '4');
+  assert.equal(pages.pagesToSpec([]), '');
+  assert.equal(pages.pagesToSpec([2, 2, 0]), '1,3');
+  assert.deepEqual([...pages.pickedPages('1-3,7', 6)].sort(), [0, 1, 2], 'page 7 is past the end');
+  assert.deepEqual([...pages.pickedPages('5-', 6)].sort(), [4, 5]);
+  assert.equal(pages.pickedPages('junk', 6).size, 0);
+  assert.equal(pages.pickedPages('', 6).size, 0);
+  // round trip: what a tap writes is read back as the same pages
+  const set = new Set([0, 2, 3, 5]);
+  assert.deepEqual([...pages.pickedPages(pages.pagesToSpec(set), 6)].sort(), [...set]);
+});
+
 test('looksLikePages filters obvious junk before it reaches the parser', () => {
   assert.equal(pages.looksLikePages('1-3,7'), true);
   assert.equal(pages.looksLikePages(' 2 '), true);
@@ -369,7 +385,8 @@ export const i18n = { t: (key, vars) => (${JSON.stringify(en)}[key] ?? key).repl
 export const actionLabel = (def) => def.labelKey ? i18n.t(def.labelKey) : def.label;
 `);
 writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`;');
-writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true;');
+writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
+writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
 writeFileSync(join(dir, 'account-stub.mjs'), 'export const account = { signedIn: false, pixelhop: null };');
 writeFileSync(join(dir, 'pixelhop.mjs'), ts.transpileModule(readFileSync(new URL('../web/src/lib/core/pixelhop.ts', import.meta.url), 'utf8'),
@@ -382,11 +399,13 @@ for (const name of ['Icon', 'JobCard', 'Announcement']) {
   writeFileSync(join(dir, `${name}.mjs`), compiled.js.code
     .replace(/from 'svelte\/internal\/server'/g, `from '${new URL('../node_modules/svelte/src/internal/server/index.js', import.meta.url).href}'`)
     .replace("from './Icon.svelte'", "from './Icon.mjs'")
+    .replace(/from 'svelte'/g, `from '${new URL('../node_modules/svelte/src/index-server.js', import.meta.url).href}'`)
     .replace("from '../i18n/index.svelte'", "from './i18n-stub.mjs'")
     .replace("from '../core/actions'", "from './actions.mjs'")
     .replace("from '../core/errors'", "from './errors.mjs'")
     .replace("from '../util/format'", "from './format-stub.mjs'")
     .replace("from '../core/pages'", "from './pages-stub.mjs'")
+    .replace("from '../core/thumbs'", "from './thumbs-stub.mjs'")
     .replace("from '../account.svelte'", "from './account-stub.mjs'")
     .replace("from '../core/pixelhop'", "from './pixelhop.mjs'")
     .replace("from '../announcements'", "from './announcements.mjs'"));
