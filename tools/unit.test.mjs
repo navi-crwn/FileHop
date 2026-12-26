@@ -1318,3 +1318,14 @@ test('on the home page the converter sits right under the hero, before the expla
   assert.ok(!ws.includes('type="file"'), 'the file picker does not live inside the queue');
   assert.equal((app.match(/type="file"/g) ?? []).length, 1, 'one file picker for every button');
 });
+
+test('the home page copy has no developer jargon in any language', () => {
+  const keys = ['hero.lead', 'hero.proof', 'how.title', 'how.s1_p', 'how.s2_p', 'how.s3_p', 'home.two_convert_p',
+    'formats.images_v', 'formats.hash_v', 'formats.soon', 'privacy.body', 'settings.title', 'confirm.drop_ok', 'err.out_of_memory'];
+  const jargon = /WASM|WebAssembly|blob URL|File API|main thread|Network tab|\bCPU\b|pandoc|WebCodecs|encoder|max width|Engine/i;
+  const dirL = new URL('../web/src/lib/i18n/', import.meta.url);
+  for (const n of readdirSync(dirL).filter(f => f.endsWith('.json'))) {
+    const d = JSON.parse(readFileSync(new URL(n, dirL), 'utf8'));
+    for (const k of keys) assert.ok(!jargon.test(d[k]), `${n} ${k}: ${d[k]}`);
+  }
+});
