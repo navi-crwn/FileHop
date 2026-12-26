@@ -1,11 +1,14 @@
 import Papa from 'papaparse';
 import YAML from 'yaml';
+import { zipSync } from 'fflate';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import type { RunCtx } from '../run';
+import { zipDeclaredSize, checkLimits } from '../zip';
 
 /* Tabular data: one in-memory table model, then out to whatever was asked.
-   CSV/TSV through Papa Parse, JSON natively, YAML through `yaml`. */
+   CSV/TSV through Papa Parse, JSON natively, YAML through `yaml`, Excel (.xlsx)
+   through read-excel-file (MIT), loaded only when a spreadsheet is converted. */
 
 type Cell = string | number | boolean | null;
 interface Table {
@@ -124,8 +127,137 @@ function fromRaw(raw: unknown, headers: string[], rows: Cell[]): Record<string, 
   return o;
 }
 
+/* ---- Excel (.xlsx, .xlsm) ----
+   An .xlsx file is a ZIP of XML files. The sizes its central directory states are checked before anything
+   is inflated (a spreadsheet past XLSX_MAX, or one that expands suspiciously far, is refused), and the
+   single-thread reader is used, so no extra worker is started. Only the values are read: formulas give
+   their stored result, macros are never run, pictures and charts are skipped. */
+
+const XLSX_MAX = 200 * 1024 * 1024; // the XML inside, inflated
+
+export interface Sheet {
+  name: string;
+  table: Table;
+}
+
+type XlsxCell = string | number | boolean | Date | null | undefined;
+
+function xlsxCell(v: XlsxCell): Cell {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return '';
+    const iso = v.toISOString();
+    // a date without a time of day reads as a date, not as midnight in UTC
+    return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso.replace('.000Z', 'Z');
+  }
+  return v;
+}
+
+/** The rows of one sheet as a table: the first row names the columns, as in a CSV. */
+export function rowsToTable(rows: XlsxCell[][]): Table {
+  const [head, ...rest] = rows;
+  if (!head) return { headers: [], rows: [] };
+  const width = Math.max(head.length, ...rest.map(r => r.length));
+  const headers = uniqHeaders(Array.from({ length: width }, (_, i) => String(xlsxCell(head[i]))));
+  return { headers, rows: rest.map(r => headers.map((_, i) => xlsxCell(r[i]))) };
+}
+
+async function readSheets(file: File): Promise<Sheet[]> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let size: { entries: number; total: number; largest: number };
+  try {
+    size = zipDeclaredSize(buf);
+  } catch {
+    throw new Error('xlsx_read:not a ZIP');
+  }
+  if (size.total < 0 || size.total > XLSX_MAX) throw new Error('xlsx_too_big');
+  try {
+    checkLimits(size.total, buf.length, size.largest, size.entries);
+  } catch {
+    throw new Error('xlsx_too_big');
+  }
+  const { default: readXlsx } = await import('read-excel-file/universal-single-thread');
+  let sheets: { sheet: string; data: XlsxCell[][] }[];
+  try {
+    sheets = (await readXlsx(buf)) as { sheet: string; data: XlsxCell[][] }[];
+  } catch (e) {
+    throw new Error(`xlsx_read:${(e as Error)?.message ?? e}`);
+  }
+  return sheets.map(s => ({ name: s.sheet, table: rowsToTable(s.data ?? []) }));
+}
+
+/** A sheet name as part of a file name: letters, digits, spaces become dashes, nothing that leaves the folder. */
+export function sheetFileName(name: string, i: number): string {
+  const clean = name.normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '').replace(/\s+/g, '-').replace(/^[.-]+|[.-]+$/g, '').slice(0, 60);
+  return clean || `sheet-${i + 1}`;
+}
+
+function tableOut(table: Table, action: string): { out: string; ext: string; mime: string } {
+  const rowsAsObjects = () => table.rows.map(r => fromRaw(table.raw, table.headers, r));
+  switch (action) {
+    case 'data:csv':
+      return { out: toCsv(table, ','), ext: 'csv', mime: 'text/csv' };
+    case 'data:tsv':
+      return { out: toCsv(table, '\t'), ext: 'tsv', mime: 'text/tab-separated-values' };
+    case 'data:yaml':
+      return { out: YAML.stringify(table.raw ?? rowsAsObjects(), { lineWidth: 0 }), ext: 'yaml', mime: 'text/yaml' };
+    case 'data:json':
+    default:
+      return { out: JSON.stringify(table.raw ?? rowsAsObjects(), null, 2) + '\n', ext: 'json', mime: 'application/json' };
+  }
+}
+
+/** A workbook: one sheet converts like a CSV; several give one CSV/TSV per sheet in a ZIP, or one JSON/YAML keyed by sheet. */
+async function runXlsx(ctx: RunCtx): Promise<JobResult> {
+  const { file, action, onProgress } = ctx;
+  const sheets = await readSheets(file);
+  onProgress(0.6, 'convert');
+  const stem = baseName(file.name);
+  if (sheets.length <= 1) {
+    const table = sheets[0]?.table ?? { headers: [], rows: [] };
+    const { out, ext, mime } = tableOut(table, action);
+    const bytes = new TextEncoder().encode(out);
+    return {
+      blob: new Blob([bytes as unknown as BlobPart], { type: `${mime};charset=utf-8` }),
+      name: `${stem}.${ext}`, size: bytes.length, saving: 0,
+      note: `${table.rows.length} rows × ${table.headers.length}`
+    };
+  }
+  if (action === 'data:csv' || action === 'data:tsv') {
+    const entries: Record<string, Uint8Array> = {};
+    const used = new Set<string>();
+    sheets.forEach((s, i) => {
+      const { out, ext } = tableOut(s.table, action);
+      let name = `${stem}-${sheetFileName(s.name, i)}`;
+      while (used.has(name.toLowerCase())) name += `-${i + 1}`;
+      used.add(name.toLowerCase());
+      entries[`${name}.${ext}`] = new TextEncoder().encode(out);
+    });
+    const zipped = zipSync(entries, { level: 6 });
+    onProgress(0.9, 'write');
+    return {
+      blob: new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }),
+      name: `${stem}-sheets.zip`, size: zipped.length, saving: 0,
+      note: `${sheets.length} sheets`
+    };
+  }
+  // no prototype: a sheet called __proto__ is just a key
+  const book: Record<string, Record<string, Cell>[]> = Object.create(null);
+  for (const s of sheets) book[s.name] = s.table.rows.map(r => fromRaw(undefined, s.table.headers, r));
+  const yaml = action === 'data:yaml';
+  const out = yaml ? YAML.stringify(book, { lineWidth: 0 }) : JSON.stringify(book, null, 2) + '\n';
+  const bytes = new TextEncoder().encode(out);
+  onProgress(0.9, 'write');
+  return {
+    blob: new Blob([bytes as unknown as BlobPart], { type: `${yaml ? 'text/yaml' : 'application/json'};charset=utf-8` }),
+    name: `${stem}.${yaml ? 'yaml' : 'json'}`, size: bytes.length, saving: 0,
+    note: `${sheets.length} sheets`
+  };
+}
+
 export async function runData(ctx: RunCtx): Promise<JobResult> {
   const { file, det, action, onProgress } = ctx;
+  if (det.ext === 'xlsx') return runXlsx(ctx);
   const text = await textOf(file);
   onProgress(0.3, 'parse');
 

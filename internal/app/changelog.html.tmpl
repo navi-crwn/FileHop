@@ -90,7 +90,9 @@
   </div>
 </main>
 <footer class="ft">
-  <a class="ft-part" href="https://hel.ink" rel="noopener"><img src="/hop-id-mark.png" alt="" width="20" height="20"><span>{{.PartPre}}<b>Hop Easy Link</b>{{.PartPost}}</span></a>
+  {{- if .Hub}}
+  <a class="ft-part" href="{{.Hub}}" rel="noopener"><img src="/hop-id-mark.png" alt="" width="20" height="20"><span>{{.PartPre}}<b>HEL.ink</b>{{.PartPost}}</span></a>
+  {{- end}}
   <div class="ft-grid">
     <div class="ft-col ft-brand">
       <b><img src="/mark.svg" alt="" width="20" height="20"><span class="hop-name hop-name-filehop">FileHop</span></b>
@@ -110,9 +112,12 @@
       <h2 class="ft-h">{{index .T "footer.policies"}}</h2>
       <nav aria-label="{{index .T "footer.policies"}}">
         <a href="{{.Home}}#privacy">{{index .T "footer.privacy"}}</a>
-        <a href="https://hel.ink/terms" rel="noopener">{{index .T "footer.terms"}}</a>
+        {{- if .Hub}}
+        <a href="{{.Hub}}/terms" rel="noopener">{{index .T "footer.terms"}}</a>
+        {{- end}}
       </nav>
     </div>
+    {{- if .Family}}
     <div class="ft-col">
       <h2 class="ft-h">{{index .T "footer.family"}}</h2>
       <nav aria-label="{{index .T "footer.family"}}">
@@ -121,6 +126,7 @@
         {{- end}}
       </nav>
     </div>
+    {{- end}}
   </div>
   <p class="ft-copy">© 2026 navi-crwn · MIT License</p>
 </footer>

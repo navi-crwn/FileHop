@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { i18n, actionLabel } from '../i18n/index.svelte';
   import { cardTargets, actionDef, isHash, hasTarget } from '../core/actions';
   import type { Job } from '../core/types';
   import { fmtSize } from '../util/format';
-  import { looksLikePages } from '../core/pages';
+  import { looksLikePages, pagesToSpec, pickedPages } from '../core/pages';
+  import { pdfThumbs, dropThumbs, MAX_THUMBS, type ThumbSet } from '../core/thumbs';
   import { account } from '../account.svelte';
   import { errorInfo } from '../core/errors';
   import { canSaveToPixelHop, saveToPixelHop, saveErrorKey } from '../core/pixelhop';
@@ -116,6 +118,29 @@
 
   function optValue(id: string): number | string {
     return job.opts[id] ?? '';
+  }
+
+  /* Pick pages: a small picture of each page (the first MAX_THUMBS), drawn in this tab once the card
+     asks for it. A tap adds or removes that page in the range box, which stays the one source of truth. */
+  let thumbs = $state<ThumbSet | null>(null);
+  let thumbsFailed = $state(false);
+  const wantThumbs = $derived(job.action === 'pdf:extract' && job.det.category === 'pdf' && job.status !== 'running' && job.status !== 'done' && !absorbed);
+  $effect(() => {
+    // only wantThumbs starts or stops the drawing; the pictures arriving must not restart it
+    if (!wantThumbs || untrack(() => thumbs || thumbsFailed)) return;
+    const ctl = new AbortController();
+    let got: ThumbSet | null = null;
+    pdfThumbs(job.file, ctl.signal, (set) => { thumbs = set; })
+      .then((set) => { got = set; if (!ctl.signal.aborted) thumbs = set; })
+      .catch(() => { if (!ctl.signal.aborted) thumbsFailed = true; });
+    return () => { ctl.abort(); if (got) dropThumbs(got); };
+  });
+  const picked = $derived(thumbs ? pickedPages(String(job.opts.pages ?? ''), thumbs.total) : new Set<number>());
+  function togglePage(i: number) {
+    if (!thumbs) return;
+    const next = new Set(picked);
+    if (next.has(i)) next.delete(i); else next.add(i);
+    onOpt('pages', pagesToSpec(next));
   }
 
   /** the page-range box is the one free-text option; check it before it runs */
@@ -247,6 +272,17 @@
               {#if !pagesOk}
                 <span class="small" style="color:var(--red)">{i18n.t('opt.pages_bad')}</span>
               {/if}
+              {#if thumbs && thumbs.urls.length}
+                <div class="thumbs" role="group" aria-label={i18n.t('thumbs.label')}>
+                  {#each thumbs.urls as url, i (url)}
+                    <button type="button" class="thumb" aria-pressed={picked.has(i)} onclick={() => togglePage(i)}
+                      aria-label={i18n.t('thumbs.page', { n: i + 1 })} title={i18n.t('thumbs.page', { n: i + 1 })}>
+                      <img src={url} alt="" /><span class="pn">{i + 1}</span>
+                    </button>
+                  {/each}
+                </div>
+                <p class="muted small thumbs-hint">{i18n.t(thumbs.total > MAX_THUMBS ? 'thumbs.hint_more' : 'thumbs.hint', { max: MAX_THUMBS, total: thumbs.total })}</p>
+              {/if}
             {/if}
           {/each}
         </div>
@@ -292,6 +328,16 @@
             </span>
           {/if}
         </div>
+      {/if}
+      {#if account.signedIn && !account.pixelhop && canSaveToPixelHop(job.result, Infinity)}
+        <!-- Save to PixelHop is not set up on this FileHop: say so, instead of leaving people to wonder where it is -->
+        <!-- through the hub's launcher, which signs the person in to PixelHop too (as the family menu does) -->
+        {@const pxHome = account.family.some(f => f.slug === 'pixelhop') ? (account.hubUrl ? account.hubUrl.replace(/\/+$/, '') + '/apps/pixelhop' : account.family.find(f => f.slug === 'pixelhop')?.url) : ''}
+        <details class="px-off">
+          <summary class="small muted">{i18n.t('save.off_title')}</summary>
+          <p class="small muted px-off-body">{i18n.t('save.off_body')}</p>
+          {#if pxHome}<a class="mini secondary" href={pxHome} target="_blank" rel="noopener">{i18n.t('save.open_pixelhop')}</a>{/if}
+        </details>
       {/if}
       {#if onAgain && targets.length > 1 && job.action !== 'pdf:merge'}
         <div class="targets again" role="group" aria-label={i18n.t('job.again')}>
@@ -351,6 +397,9 @@
   .px-err { margin: 0; }
   .ok-text { color: var(--green); }
   .px-link { color: inherit; text-decoration: underline; }
+  .px-off { margin-top: 8px; max-width: 60ch; }
+  .px-off summary { cursor: pointer; width: fit-content; }
+  .px-off-body { margin: 6px 0 8px; }
   .card .side :global(svg) { flex: none; }
   .target-hint { margin: 6px 0 0; max-width: 52ch; }
   .merge-list {
@@ -373,5 +422,13 @@
   .err-detail { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .err-detail summary { cursor: pointer; }
   .err-detail code { display: block; margin-top: 4px; word-break: break-word; white-space: pre-wrap; }
+  .thumbs { flex-basis: 100%; min-width: 0; max-width: 100%; display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; }
+  .thumb { position: relative; flex: none; width: 80px; padding: 0; border: 2px solid var(--line-2); border-radius: 8px; background: #fff; cursor: pointer; overflow: hidden; scroll-snap-align: start; }
+  .thumb img { display: block; width: 100%; height: auto; opacity: .55; transition: opacity .15s ease; }
+  .thumb[aria-pressed="true"] { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in oklab, var(--amber) 35%, transparent); }
+  .thumb[aria-pressed="true"] img { opacity: 1; }
+  .thumb .pn { position: absolute; left: 4px; bottom: 4px; min-width: 20px; padding: 1px 5px; border-radius: 6px; font: 600 11px var(--mono); color: var(--text); background: var(--panel); border: 1px solid var(--line-2); }
+  .thumb[aria-pressed="true"] .pn { background: var(--amber); border-color: var(--amber); color: #1a1205; }
+  .thumbs-hint { flex-basis: 100%; margin: 0; }
   .wait { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 </style>

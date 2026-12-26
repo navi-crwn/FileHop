@@ -226,6 +226,42 @@ test('the page-range parser refuses junk instead of returning nothing', () => {
   assert.throws(() => pages.parsePages('0', 6), /bad_page_selection/);
 });
 
+/* "Convert all to…" for a list of several kinds: each format maps to the action that gives it for each kind,
+   only formats a waiting file can become are offered, and a file in a merge or already done is left alone. */
+test('Convert all to… offers the formats the waiting files can become, with how many', () => {
+  const j = (category, ext, status = 'queued', action = 'none') => ({ det: { category, ext }, status, action });
+  const jobs = [j('image', 'png'), j('image', 'jpg'), j('pdf', 'pdf'), j('data', 'json'), j('text', 'md'),
+    j('image', 'gif', 'done', 'image:webp'), j('pdf', 'pdf', 'queued', 'pdf:merge'), j('image', 'bmp', 'running', 'image:png')];
+  const got = Object.fromEntries(actions.allToChoices(jobs).map(c => [c.format, [c.label, c.count]]));
+  assert.deepEqual(got.png, ['image:png', 2], 'the JPEG and the free PDF (as pages) can become PNG; the PNG cannot');
+  assert.deepEqual(got.jpeg, ['image:jpeg', 3], 'two images and the free PDF');
+  assert.deepEqual(got.csv, ['data:csv', 1]);
+  assert.deepEqual(got.html, ['text:html', 1]);
+  assert.equal(got.json, undefined, 'a JSON file is not offered JSON');
+  assert.equal(got.md, undefined, 'a Markdown file is not offered Markdown');
+  assert.equal(actions.allToAction(j('pdf', 'pdf'), 'png'), 'pdf:png');
+  assert.equal(actions.allToAction(j('image', 'png'), 'png'), undefined);
+  assert.equal(actions.allToAction(j('data', 'csv'), 'png'), undefined);
+  assert.equal(actions.allToEligible(j('pdf', 'pdf', 'queued', 'pdf:merge')), false, 'a PDF in the merge keeps its place');
+  assert.equal(actions.allToEligible(j('image', 'png', 'error', 'image:webp')), true, 'a failed file can be changed');
+});
+
+/* Pick pages: a tap on a page picture writes the shortest range text, and the box decides what is picked. */
+test('pagesToSpec writes the shortest ranges, and pickedPages reads the box back', () => {
+  assert.equal(pages.pagesToSpec([0, 1, 2, 6]), '1-3,7');
+  assert.equal(pages.pagesToSpec(new Set([4, 1, 2])), '2-3,5');
+  assert.equal(pages.pagesToSpec([3]), '4');
+  assert.equal(pages.pagesToSpec([]), '');
+  assert.equal(pages.pagesToSpec([2, 2, 0]), '1,3');
+  assert.deepEqual([...pages.pickedPages('1-3,7', 6)].sort(), [0, 1, 2], 'page 7 is past the end');
+  assert.deepEqual([...pages.pickedPages('5-', 6)].sort(), [4, 5]);
+  assert.equal(pages.pickedPages('junk', 6).size, 0);
+  assert.equal(pages.pickedPages('', 6).size, 0);
+  // round trip: what a tap writes is read back as the same pages
+  const set = new Set([0, 2, 3, 5]);
+  assert.deepEqual([...pages.pickedPages(pages.pagesToSpec(set), 6)].sort(), [...set]);
+});
+
 test('looksLikePages filters obvious junk before it reaches the parser', () => {
   assert.equal(pages.looksLikePages('1-3,7'), true);
   assert.equal(pages.looksLikePages(' 2 '), true);
@@ -349,9 +385,10 @@ export const i18n = { t: (key, vars) => (${JSON.stringify(en)}[key] ?? key).repl
 export const actionLabel = (def) => def.labelKey ? i18n.t(def.labelKey) : def.label;
 `);
 writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`;');
-writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true;');
+writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
+writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
-writeFileSync(join(dir, 'account-stub.mjs'), 'export const account = { signedIn: false, pixelhop: null };');
+writeFileSync(join(dir, 'account-stub.mjs'), 'export const account = { signedIn: false, pixelhop: null, family: [] };');
 writeFileSync(join(dir, 'pixelhop.mjs'), ts.transpileModule(readFileSync(new URL('../web/src/lib/core/pixelhop.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 writeFileSync(join(dir, 'announcements.mjs'), ts.transpileModule(readFileSync(new URL('../web/src/lib/announcements.ts', import.meta.url), 'utf8'),
@@ -362,11 +399,13 @@ for (const name of ['Icon', 'JobCard', 'Announcement']) {
   writeFileSync(join(dir, `${name}.mjs`), compiled.js.code
     .replace(/from 'svelte\/internal\/server'/g, `from '${new URL('../node_modules/svelte/src/internal/server/index.js', import.meta.url).href}'`)
     .replace("from './Icon.svelte'", "from './Icon.mjs'")
+    .replace(/from 'svelte'/g, `from '${new URL('../node_modules/svelte/src/index-server.js', import.meta.url).href}'`)
     .replace("from '../i18n/index.svelte'", "from './i18n-stub.mjs'")
     .replace("from '../core/actions'", "from './actions.mjs'")
     .replace("from '../core/errors'", "from './errors.mjs'")
     .replace("from '../util/format'", "from './format-stub.mjs'")
     .replace("from '../core/pages'", "from './pages-stub.mjs'")
+    .replace("from '../core/thumbs'", "from './thumbs-stub.mjs'")
     .replace("from '../account.svelte'", "from './account-stub.mjs'")
     .replace("from '../core/pixelhop'", "from './pixelhop.mjs'")
     .replace("from '../announcements'", "from './announcements.mjs'"));
@@ -389,6 +428,31 @@ test('Save to PixelHop shows only for a signed-in person, when it is on, on a re
   assert.ok(!html(job('in.json', 'application/json', 1000)).includes('save-px'), 'a JSON result is not offered');
   assert.ok(!html(job('in.png', 'image/png', 21 << 20)).includes('save-px'), 'over the cap is not offered');
   accountStub.signedIn = false; accountStub.pixelhop = null;
+});
+
+/* When Save to PixelHop is not set up on this FileHop, a signed-in person with a picture result is told why
+   (a closed "Where is Save to PixelHop?" fold) instead of the action silently missing. */
+test('Save to PixelHop explains itself when it is not set up', () => {
+  const noop = () => {};
+  const job = (name, type) => ({ id: 'j', file: new File(['x'], 'in.jpg'), name: 'in.jpg', size: 10, det: { mime: 'image/jpeg' }, action: 'webp', opts: {}, status: 'done', progress: 1,
+    result: { blob: new Blob(['x'], { type }), name, size: 1000, saving: 0 } });
+  const html = (j) => render(JobCard, { props: { job: j, pdfCount: 0, onAction: noop, onOpt: noop, onRun: noop, onCancel: noop, onRemove: noop, onDownload: noop } }).body;
+  const png = job('in.png', 'image/png');
+  assert.ok(!html(png).includes('px-off'), 'a guest is not told about it');
+  accountStub.signedIn = true;
+  const off = html(png);
+  assert.ok(off.includes('px-off') && off.includes(en['save.off_title'].replace(/[“”]/g, (c) => c)), 'signed in, switched off: the fold');
+  assert.ok(!off.includes('save-px'), 'and no dead action');
+  assert.ok(!off.includes('Open PixelHop'), 'no PixelHop link when the hub lists none');
+  accountStub.family = [{ slug: 'pixelhop', url: 'https://pics.family.example' }];
+  assert.ok(html(png).includes('href="https://pics.family.example"'), 'a link to this family\'s PixelHop');
+  accountStub.hubUrl = 'https://id.family.example/';
+  assert.ok(html(png).includes('href="https://id.family.example/apps/pixelhop"'), 'through the hub launcher when there is a hub');
+  delete accountStub.hubUrl;
+  assert.ok(!html(job('in.json', 'application/json')).includes('px-off'), 'nothing for a result PixelHop would not take');
+  accountStub.pixelhop = { url: 'https://pixel.example.org', max: 20 << 20 };
+  assert.ok(!html(png).includes('px-off'), 'switched on: the action instead');
+  accountStub.signedIn = false; accountStub.pixelhop = null; accountStub.family = [];
 });
 
 function cardButtons(job, jobs) {
@@ -765,25 +829,42 @@ test('runAll runs the merge once and skips the absorbed cards', async () => {
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
 /* U-1: the family list in the app is the family manifest (hop-assets apps.json, copied to tools/hop-apps.json),
-   minus FileHop itself; the footer is the only place that lists it now. */
-test('FAMILY in App.svelte equals the family manifest, without FileHop', () => {
+   minus FileHop itself, in names and marks only: the addresses come from this installation's hub. */
+test('FAMILY in App.svelte equals the family manifest, without FileHop, and carries no address', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const block = src.match(/const FAMILY = \[([\s\S]*?)\n  \];/)[1];
-  const got = [...block.matchAll(/\{ slug: '([^']+)', name: '([^']+)', url: '([^']+)', mark: '([^']+)' \}/g)]
-    .map(m => ({ slug: m[1], name: m[2], url: m[3], mark: m[4] }));
+  const got = [...block.matchAll(/\{ slug: '([^']+)', name: '([^']+)', mark: '([^']+)' \}/g)]
+    .map(m => ({ slug: m[1], name: m[2], mark: m[3] }));
   const manifest = JSON.parse(readFileSync(new URL('./hop-apps.json', import.meta.url), 'utf8'));
-  const want = manifest.apps.filter(a => a.public && a.slug !== 'filehop').map(a => ({ slug: a.slug, name: a.name, url: a.url }));
-  assert.deepEqual(got.map(({ slug, name, url }) => ({ slug, name, url })), want);
+  const want = manifest.apps.filter(a => a.public && a.slug !== 'filehop').map(a => ({ slug: a.slug, name: a.name }));
+  assert.deepEqual(got.map(({ slug, name }) => ({ slug, name })), want);
+  assert.ok(!/url:/.test(block), 'no address written into the family list');
   for (const a of got) {
     assert.equal(a.mark, a.slug === 'hub' ? '/hop-id-mark.png' : `/hop-marks/${a.slug}.svg`);
     assert.ok(existsSync(new URL(`../web/public${a.mark}`, import.meta.url)), `${a.mark} is vendored`);
   }
 });
 
+/* No link a person clicks goes to the public hel.ink apps; family, Help, Terms,
+   Announcements and "Part of" follow the hub (account.family / account.hubUrl) or are left out. */
+test('"Part of" names HEL.ink, never the old long name', () => {
+  const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  assert.ok(!src.includes('Hop Easy Link'));
+  assert.equal((src.match(/\{#if i > 0\}<b>HEL\.ink<\/b>\{\/if\}/g) ?? []).length, 2, 'sidebar and footer');
+});
+
+test('App.svelte links to the configured hub and its apps, never to *.hel.ink', () => {
+  const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  assert.equal(src.match(/href="https?:\/\/([a-z]+\.)?hel\.ink[^"]*"/g), null);
+  assert.match(src, /account\.family\.find/);
+  for (const page of ['help', 'terms', 'announcements']) assert.ok(src.includes(`href="{feedbackHub}/${page}"`), page);
+  assert.equal((src.match(/\{#each family as app \(app\.slug\)\}/g) ?? []).length, 2, 'sidebar and footer read the hub list');
+});
+
 test('the top bar has no app grid; the family list lives in the footer', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   assert.ok(!/class="apps/.test(src) && !/SWITCHER/.test(src));
-  assert.match(src, /\{#each FAMILY as app/);
+  assert.match(src, /\{#each family as app/);
   assert.match(src, /href=\{withLang\('\/changelog'\)\}/); // the link keeps the language of a per-language address
 });
 
@@ -900,7 +981,7 @@ test('dashboard chrome follows the family spec', () => {
   assert.ok(start > 0 && end > start, 'dashboard block found');
   const dash = src.slice(start, src.indexOf('</main>', start));
   assert.ok(dash.includes('class="shell-side"') && dash.includes('class="topbar shell-top"'), 'sidebar and topbar exist');
-  assert.ok(dash.includes('{#each FAMILY as app'), 'the HOP family list is in the sidebar');
+  assert.ok(dash.includes('{#each family as app'), 'the HOP family list is in the sidebar');
   assert.ok(!src.includes("slug: 'filehop'"), 'FileHop is not in its own family list');
   assert.ok(dash.includes('{@render tools()}'), 'topbar uses the shared tools (add, language, theme, account)');
   const t0 = src.indexOf('{#snippet tools()}');
@@ -1100,25 +1181,26 @@ test('for a signed-in person the logo, Convert and the main button of /send lead
   assert.match(src, /\{#if !dash\}<a href="\/dashboard">\{i18n\.t\('dash\.nav'\)\}<\/a>\{\/if\}/);
   assert.doesNotMatch(src, /href=\{dash \? '\/dashboard' : '\/'\}/);
 });
-/* U-2: the sidebar foot is the same in every HOP app, one item per line in a fixed order, then "Part of Hop Easy Link";
+/* U-2: the sidebar foot is the same in every HOP app, one item per line in a fixed order, then "Part of HEL.ink";
    FileHop writes it twice (the Svelte app and the first view the server paints on /send), and both must agree. */
 const footItems = (html) => {
   const start = html.indexOf('<nav class="shell-side-foot"');
   const nav = html.slice(start, html.indexOf('</nav>', start))
     .replace(/\{\{href "([^"]*)"\}\}/g, '$1').replace(/\{withLang\('([^']*)'\)\}/g, '$1')
     .replace(/\{\{t "([^"]*)"\}\}/g, '$1').replace(/\{i18n\.t\('([^']*)'\)\}/g, '$1')
-    // the Feedback item is the one conditional item: drawn only with a hub address, the same address in both copies
-    .replace(/\{\{if \.Feedback\}\}|\{\{end\}\}|\{#if feedback\}|\{\/if\}/g, '').replace(/\{\{\.Feedback\}\}|\{feedback\}/g, 'FEEDBACK');
+    // Feedback, Help, Terms and Announcement are drawn only with a hub address, the same address in both copies
+    .replace(/\{\{if \.(Feedback|Hub)\}\}|\{\{end\}\}|\{#if (feedback|feedbackHub)\}|\{\/if\}/g, '').replace(/\{\{\.Feedback\}\}|\{feedback\}/g, 'FEEDBACK')
+    .replace(/\{\{\.Hub\}\}|\{feedbackHub\}/g, 'HUB');
   return [...nav.matchAll(/<li><a href="?([^"\s>]*)"?[^>]*>([^<]*)<\/a><\/li>/g)].map((m) => [m[1], m[2]]);
 };
 const FOOT = [
-  ['https://hel.ink/help', 'footer.help'],
+  ['HUB/help', 'footer.help'],
   ['FEEDBACK', 'footer.feedback'],
-  ['https://hel.ink/terms', 'footer.terms'],
+  ['HUB/terms', 'footer.terms'],
   ['/#privacy', 'footer.privacy'],
   ['/changelog', 'footer.changelog'],
   ['https://github.com/navi-crwn/FileHop', 'GitHub'],
-  ['https://hel.ink/announcements', 'announce.title']
+  ['HUB/announcements', 'announce.title']
 ];
 test('the sidebar foot lists Help, Feedback, Terms, Privacy, Changelog, GitHub, Announcement in that order, in the app and in the first view', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
@@ -1135,14 +1217,15 @@ test('the sidebar foot lists Help, Feedback, Terms, Privacy, Changelog, GitHub, 
   assert.doesNotMatch(side, /shell-side-foot[\s\S]*ft-link[\s\S]*<\/aside>/);
   assert.doesNotMatch(fvSide, /shell-side-foot[\s\S]*ft-link[\s\S]*<\/aside>/);
 });
-test('"Part of Hop Easy Link" comes right after the foot, as the last element of the dashboard sidebar, and the first view has it too', () => {
+test('"Part of HEL.ink" comes right after the foot, as the last element of the dashboard sidebar, and the first view has it too', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const from = src.indexOf('<aside class="shell-side"');
   const side = src.slice(from, src.indexOf('</aside>', from));
-  assert.match(side, /<\/nav>\s*<a class="ft-part" href="https:\/\/hel\.ink"[\s\S]*<\/a>\s*$/);
+  // it points at this installation's hub, and is left out without one
+  assert.match(side, /<\/nav>\s*\{#if feedbackHub\}\s*<a class="ft-part" href=\{feedbackHub\}[\s\S]*<\/a>\s*\{\/if\}\s*$/);
   assert.ok(side.indexOf('shell-side-foot') < side.indexOf('ft-part'));
   const fv = readFileSync(new URL('../internal/app/firstview.html.tmpl', import.meta.url), 'utf8');
-  assert.match(fv, /<nav class="shell-side-foot"[\s\S]*?<\/nav><a class="ft-part" href="https:\/\/hel\.ink"[\s\S]*?<\/aside>/);
+  assert.match(fv, /<nav class="shell-side-foot"[\s\S]*?<\/nav>\{\{if \.Hub\}\}<a class="ft-part" href="\{\{\.Hub\}\}"[\s\S]*?<\/aside>/);
 });
 test('every language has the new Help word and the announcement label', () => {
   for (const f of readdirSync(new URL('../web/src/lib/i18n/', import.meta.url)).filter((n) => n.endsWith('.json'))) {
@@ -1165,6 +1248,14 @@ const fbSrc = ts.transpileModule(readFileSync(new URL('../web/src/lib/feedback.t
 }).outputText;
 writeFileSync(join(dir, 'feedback.mjs'), fbSrc);
 const fb = await import(pathToFileURL(join(dir, 'feedback.mjs')).href);
+test('parseFamily keeps only known slugs with an http(s) address', () => {
+  assert.deepEqual(fb.parseFamily([
+    { slug: 'hub', url: 'https://id.example/' }, { slug: 'pixelhop', url: 'http://localhost:8003' },
+    { slug: 'x', url: 'javascript:alert(1)' }, { slug: 'Bad Slug', url: 'https://a.example' }, null, 'str', { slug: 'payhop' }
+  ]), [{ slug: 'hub', url: 'https://id.example' }, { slug: 'pixelhop', url: 'http://localhost:8003' }]);
+  assert.deepEqual(fb.parseFamily(undefined), []);
+});
+
 test('the Feedback link names the app, a fixed screen and the version, and is empty without a hub address', () => {
   assert.equal(fb.feedbackUrl('https://hel.ink/', '/', '1.4.0'), 'https://hel.ink/feedback?app=filehop&from=home&v=1.4.0');
   assert.equal(fb.feedbackUrl('https://hub.example.org', '/dashboard', 'dev'), 'https://hub.example.org/feedback?app=filehop&from=dashboard&v=dev');
@@ -1229,7 +1320,11 @@ test('a failed card never shows a raw error code: every code maps to a sentence 
 test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {
   assert.equal(errors.errorInfo('Invalid PDF structure.', 'pdf').key, 'err.pdf_damaged');
   assert.equal(errors.errorInfo('Input document to `PDFDocument.load` is encrypted.', 'pdf').key, 'err.pdf_encrypted');
-  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'doc.xlsx').key, 'err.office_unsupported');
+  assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'doc.docx').key, 'err.office_unsupported');
+  // Excel workbooks are read now: their own two sentences, never "Office is not supported"
+  assert.equal(errors.errorInfo('xlsx_read:bad', 'data', 'doc.xlsx').key, 'err.xlsx_read');
+  assert.equal(errors.errorInfo('xlsx_too_big', 'data', 'doc.xlsx').key, 'err.xlsx_too_big');
+  assert.equal((await detect.detectFile(new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])], 'doc.xlsx'))).category, 'data');
   assert.equal(errors.errorInfo('archive_bad_zip', 'archive', 'real.zip').key, 'err.archive_bad_zip');
   // an .xlsx is a ZIP inside: that is not a lying name
   const ZIP_EMPTY = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);

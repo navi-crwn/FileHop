@@ -23,3 +23,26 @@ export function parsePages(spec: string, total: number): number[] {
 export function looksLikePages(spec: string): boolean {
   return /^[\d,\s-]*\d[\d,\s-]*$/.test(spec.trim());
 }
+
+/** zero-based page indices → the shortest range text, "1-3,7": what the page pictures write into the box */
+export function pagesToSpec(indices: Iterable<number>): string {
+  const pages = [...new Set(indices)].filter(i => Number.isInteger(i) && i >= 0).sort((a, b) => a - b).map(i => i + 1);
+  const parts: string[] = [];
+  for (let i = 0; i < pages.length; ) {
+    let j = i;
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++;
+    parts.push(j > i ? `${pages[i]}-${pages[j]}` : String(pages[i]));
+    i = j + 1;
+  }
+  return parts.join(',');
+}
+
+/** the pages a range text picks in a document of `total` pages, or an empty set when it picks none */
+export function pickedPages(spec: string, total: number): Set<number> {
+  if (!looksLikePages(spec)) return new Set();
+  try {
+    return new Set(parsePages(spec, total));
+  } catch {
+    return new Set();
+  }
+}

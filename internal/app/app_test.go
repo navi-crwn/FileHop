@@ -44,7 +44,8 @@ func newTestApp(t *testing.T, sso bool) (*App, *httptest.Server) {
 		t.Fatal(err)
 	}
 	a.hubUp = func() bool { return true }
-	a.ann = nil // tests that need the hub's announcements plug in their own source
+	a.ann = nil       // tests that need the hub's announcements plug in their own source
+	a.setHubApps(nil) // a fresh, empty registry: no test asks a real hub for the family list
 	srv := httptest.NewServer(a.Handler())
 	t.Cleanup(srv.Close)
 	a.cfg.BaseURL = srv.URL

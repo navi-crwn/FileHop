@@ -91,6 +91,8 @@ export function targetsFor(cat: Category, ext: string): ActionId[] {
     case 'pdf':
       return ['pdf:merge', 'pdf:split', 'pdf:rotate', 'pdf:extract', 'pdf:png', 'pdf:jpeg', 'pdf:meta'];
     case 'data':
+      // a spreadsheet is most often wanted as CSV
+      if (ext === 'xlsx') return ['data:csv', 'data:json', 'data:tsv', 'data:yaml'];
       return DATA_TARGETS.filter(id => {
         if (ext === 'csv' && id === 'data:csv') return false;
         if (ext === 'tsv' && id === 'data:tsv') return false;
@@ -150,4 +152,54 @@ export function defaultOpts(id: ActionId): Record<string, number | string> {
 
 export function isHash(a: ActionId): boolean {
   return a.startsWith('hash:');
+}
+
+/* "Convert all to…" for a list with several kinds of files: one entry per output format, and the action that
+   gives that format for each kind (a PDF becomes PNG as "Pages → PNG"). Only formats a file can really become
+   are offered; a file that cannot become the chosen format keeps its own choice. */
+const ALL_TO: [string, Partial<Record<Category, ActionId>>][] = [
+  ['webp', { image: 'image:webp' }],
+  ['avif', { image: 'image:avif' }],
+  ['jpeg', { image: 'image:jpeg', pdf: 'pdf:jpeg' }],
+  ['png', { image: 'image:png', pdf: 'pdf:png' }],
+  ['jxl', { image: 'image:jxl' }],
+  ['gif', { image: 'image:gif' }],
+  ['pdf', { image: 'image:pdf' }],
+  ['json', { data: 'data:json' }],
+  ['csv', { data: 'data:csv' }],
+  ['tsv', { data: 'data:tsv' }],
+  ['yaml', { data: 'data:yaml' }],
+  ['md', { text: 'text:md' }],
+  ['html', { text: 'text:html' }],
+  ['txt', { text: 'text:txt' }]
+];
+
+/** A file "Convert all to…" may change: waiting, failed or stopped, and not part of a merge. */
+export function allToEligible(job: Job): boolean {
+  return (job.status === 'queued' || job.status === 'error' || job.status === 'canceled') && job.action !== 'pdf:merge';
+}
+
+/** The action that turns this file into `format`, or undefined when it cannot become it. */
+export function allToAction(job: Job, format: string): ActionId | undefined {
+  const id = ALL_TO.find(([f]) => f === format)?.[1][job.det.category];
+  return id && cardTargets(job.det.category, job.det.ext).includes(id) ? id : undefined;
+}
+
+export interface AllToChoice {
+  format: string;
+  /** the action whose label names the format (the image one when there is one) */
+  label: ActionId;
+  /** how many of the files it would change */
+  count: number;
+}
+
+/** The formats "Convert all to…" offers for these files, in a fixed order, each with how many files can become it. */
+export function allToChoices(jobs: Job[]): AllToChoice[] {
+  const open = jobs.filter(allToEligible);
+  const out: AllToChoice[] = [];
+  for (const [format, map] of ALL_TO) {
+    const count = open.filter(j => allToAction(j, format)).length;
+    if (count > 0) out.push({ format, label: (map.image ?? map.data ?? map.text ?? map.pdf)!, count });
+  }
+  return out;
 }

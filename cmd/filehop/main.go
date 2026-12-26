@@ -106,6 +106,7 @@ func main() {
 		log.Fatalf("app: %v (run `npm run build` first)", err)
 	}
 	a.WarmAnnouncements()
+	a.WarmFamily()
 
 	srv := &http.Server{
 		Addr:              *addr,

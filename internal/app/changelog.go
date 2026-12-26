@@ -93,15 +93,15 @@ var changeNames = map[string]string{
 }
 
 var changeText = map[string]changeStrings{
-	"en":    {"Changelog", "What changed in FileHop, newest first.", "Release", "Pull request", "Commit", "Newer", "Older", "Page %d of %d", "Back to FileHop", "Theme", "Language", "Part of Hop Easy Link", "Technical details", "Added", "Changed", "Fixed", "Security", "Removed", "Deprecated", "Every change to FileHop, newest first: new features, fixes and security updates, explained in plain words with the date of each release."},
-	"zh-CN": {"更新日志", "FileHop 的更新内容，最新的在前。", "发布", "拉取请求", "提交", "较新", "较早", "第 %d / %d 页", "返回 FileHop", "主题", "语言", "Hop Easy Link 的一部分", "技术详情", "新增", "变更", "修复", "安全", "移除", "已弃用", "FileHop 的全部更新记录，按时间由新到旧排列：新增功能、问题修复和安全更新，都用通俗易懂的话写明，并附上每次发布的日期，方便随时查看最近改动了什么。"},
-	"de":    {"Änderungsprotokoll", "Was sich an FileHop geändert hat, die neuesten zuerst.", "Release", "Pull Request", "Commit", "Neuer", "Älter", "Seite %d von %d", "Zurück zu FileHop", "Design", "Sprache", "Teil von Hop Easy Link", "Technische Details", "Neu", "Geändert", "Behoben", "Sicherheit", "Entfernt", "Veraltet", "Alle Änderungen an FileHop, neueste zuerst: neue Funktionen, Fehlerbehebungen und Sicherheitsupdates in einfachen Worten, mit Datum jeder Version."},
-	"id":    {"Catatan perubahan", "Apa yang berubah di FileHop, yang terbaru di atas.", "Rilis", "Pull request", "Commit", "Lebih baru", "Lebih lama", "Halaman %d dari %d", "Kembali ke FileHop", "Tema", "Bahasa", "Bagian dari Hop Easy Link", "Detail teknis", "Ditambahkan", "Diubah", "Diperbaiki", "Keamanan", "Dihapus", "Usang", "Semua perubahan di FileHop, terbaru di atas: fitur baru, perbaikan, dan pembaruan keamanan, dijelaskan sederhana beserta tanggal rilisnya."},
-	"ja":    {"変更履歴", "FileHop で何が変わったか。新しい順です。", "リリース", "プルリクエスト", "コミット", "新しい", "古い", "%d / %d ページ", "FileHop に戻る", "テーマ", "言語", "Hop Easy Link の一部", "技術的な詳細", "追加", "変更", "修正", "セキュリティ", "削除", "非推奨", "FileHop のすべての変更を新しい順に掲載。新機能、不具合の修正、セキュリティ更新を、やさしい言葉で、各リリースの日付とともに説明しています。更新内容がひと目でわかります。"},
-	"pt-BR": {"Histórico de alterações", "O que mudou no FileHop, do mais recente ao mais antigo.", "Versão", "Pull request", "Commit", "Mais recentes", "Mais antigas", "Página %d de %d", "Voltar ao FileHop", "Tema", "Idioma", "Parte do Hop Easy Link", "Detalhes técnicos", "Adicionado", "Alterado", "Corrigido", "Segurança", "Removido", "Obsoleto", "Todas as mudanças do FileHop, das mais recentes: novos recursos, correções e atualizações de segurança, em linguagem simples, com a data."},
-	"es":    {"Registro de cambios", "Qué ha cambiado en FileHop, lo más reciente primero.", "Versión", "Pull request", "Commit", "Más recientes", "Más antiguos", "Página %d de %d", "Volver a FileHop", "Tema", "Idioma", "Parte de Hop Easy Link", "Detalles técnicos", "Añadido", "Cambiado", "Corregido", "Seguridad", "Eliminado", "Obsoleto", "Todos los cambios de FileHop, lo más reciente primero: novedades, correcciones y actualizaciones de seguridad, con palabras sencillas y fecha."},
-	"fr":    {"Journal des modifications", "Ce qui a changé dans FileHop, du plus récent au plus ancien.", "Version", "Pull request", "Commit", "Plus récentes", "Plus anciennes", "Page %d sur %d", "Retour à FileHop", "Thème", "Langue", "Fait partie de Hop Easy Link", "Détails techniques", "Ajouté", "Modifié", "Corrigé", "Sécurité", "Supprimé", "Obsolète", "Toutes les modifications de FileHop, les plus récentes d’abord : nouveautés, corrections et mises à jour de sécurité, expliquées simplement."},
-	"ru":    {"История изменений", "Что изменилось в FileHop, сначала новое.", "Релиз", "Pull request", "Коммит", "Новее", "Старее", "Страница %d из %d", "Назад к FileHop", "Тема", "Язык", "Часть Hop Easy Link", "Технические подробности", "Добавлено", "Изменено", "Исправлено", "Безопасность", "Удалено", "Устарело", "Все изменения FileHop, сначала новые: новые функции, исправления и обновления безопасности простыми словами, с датой каждого выпуска."},
+	"en":    {"Changelog", "What changed in FileHop, newest first.", "Release", "Pull request", "Commit", "Newer", "Older", "Page %d of %d", "Back to FileHop", "Theme", "Language", "Part of HEL.ink", "Technical details", "Added", "Changed", "Fixed", "Security", "Removed", "Deprecated", "Every change to FileHop, newest first: new features, fixes and security updates, explained in plain words with the date of each release."},
+	"zh-CN": {"更新日志", "FileHop 的更新内容，最新的在前。", "发布", "拉取请求", "提交", "较新", "较早", "第 %d / %d 页", "返回 FileHop", "主题", "语言", "HEL.ink 的一部分", "技术详情", "新增", "变更", "修复", "安全", "移除", "已弃用", "FileHop 的全部更新记录，按时间由新到旧排列：新增功能、问题修复和安全更新，都用通俗易懂的话写明，并附上每次发布的日期，方便随时查看最近改动了什么。"},
+	"de":    {"Änderungsprotokoll", "Was sich an FileHop geändert hat, die neuesten zuerst.", "Release", "Pull Request", "Commit", "Neuer", "Älter", "Seite %d von %d", "Zurück zu FileHop", "Design", "Sprache", "Teil von HEL.ink", "Technische Details", "Neu", "Geändert", "Behoben", "Sicherheit", "Entfernt", "Veraltet", "Alle Änderungen an FileHop, neueste zuerst: neue Funktionen, Fehlerbehebungen und Sicherheitsupdates in einfachen Worten, mit Datum jeder Version."},
+	"id":    {"Catatan perubahan", "Apa yang berubah di FileHop, yang terbaru di atas.", "Rilis", "Pull request", "Commit", "Lebih baru", "Lebih lama", "Halaman %d dari %d", "Kembali ke FileHop", "Tema", "Bahasa", "Bagian dari HEL.ink", "Detail teknis", "Ditambahkan", "Diubah", "Diperbaiki", "Keamanan", "Dihapus", "Usang", "Semua perubahan di FileHop, terbaru di atas: fitur baru, perbaikan, dan pembaruan keamanan, dijelaskan sederhana beserta tanggal rilisnya."},
+	"ja":    {"変更履歴", "FileHop で何が変わったか。新しい順です。", "リリース", "プルリクエスト", "コミット", "新しい", "古い", "%d / %d ページ", "FileHop に戻る", "テーマ", "言語", "HEL.ink の一部", "技術的な詳細", "追加", "変更", "修正", "セキュリティ", "削除", "非推奨", "FileHop のすべての変更を新しい順に掲載。新機能、不具合の修正、セキュリティ更新を、やさしい言葉で、各リリースの日付とともに説明しています。更新内容がひと目でわかります。"},
+	"pt-BR": {"Histórico de alterações", "O que mudou no FileHop, do mais recente ao mais antigo.", "Versão", "Pull request", "Commit", "Mais recentes", "Mais antigas", "Página %d de %d", "Voltar ao FileHop", "Tema", "Idioma", "Parte do HEL.ink", "Detalhes técnicos", "Adicionado", "Alterado", "Corrigido", "Segurança", "Removido", "Obsoleto", "Todas as mudanças do FileHop, das mais recentes: novos recursos, correções e atualizações de segurança, em linguagem simples, com a data."},
+	"es":    {"Registro de cambios", "Qué ha cambiado en FileHop, lo más reciente primero.", "Versión", "Pull request", "Commit", "Más recientes", "Más antiguos", "Página %d de %d", "Volver a FileHop", "Tema", "Idioma", "Parte de HEL.ink", "Detalles técnicos", "Añadido", "Cambiado", "Corregido", "Seguridad", "Eliminado", "Obsoleto", "Todos los cambios de FileHop, lo más reciente primero: novedades, correcciones y actualizaciones de seguridad, con palabras sencillas y fecha."},
+	"fr":    {"Journal des modifications", "Ce qui a changé dans FileHop, du plus récent au plus ancien.", "Version", "Pull request", "Commit", "Plus récentes", "Plus anciennes", "Page %d sur %d", "Retour à FileHop", "Thème", "Langue", "Fait partie de HEL.ink", "Détails techniques", "Ajouté", "Modifié", "Corrigé", "Sécurité", "Supprimé", "Obsolète", "Toutes les modifications de FileHop, les plus récentes d’abord : nouveautés, corrections et mises à jour de sécurité, expliquées simplement."},
+	"ru":    {"История изменений", "Что изменилось в FileHop, сначала новое.", "Релиз", "Pull request", "Коммит", "Новее", "Старее", "Страница %d из %d", "Назад к FileHop", "Тема", "Язык", "Часть HEL.ink", "Технические подробности", "Добавлено", "Изменено", "Исправлено", "Безопасность", "Удалено", "Устарело", "Все изменения FileHop, сначала новые: новые функции, исправления и обновления безопасности простыми словами, с датой каждого выпуска."},
 }
 
 // changeLang picks ?lang=, then the family cookie hop_lang, then the browser's Accept-Language, then English.
@@ -167,16 +167,6 @@ type changeLink struct{ Code, Name, URL string }
 
 type familyApp struct{ Slug, Name, URL, Mark string }
 
-// changeFamily is the family list of the footer, as in web/src/App.svelte (a test keeps both equal to the manifest).
-var changeFamily = []familyApp{
-	{"hub", "HOP ID", "https://hel.ink", "/hop-id-mark.png"},
-	{"linkhop", "LinkHop", "https://link.hel.ink", "/hop-marks/linkhop.svg"},
-	{"biohop", "BioHop", "https://bio.hel.ink", "/hop-marks/biohop.svg"},
-	{"pixelhop", "PixelHop", "https://pixel.hel.ink", "/hop-marks/pixelhop.svg"},
-	{"notehop", "NoteHop", "https://note.hel.ink", "/hop-marks/notehop.svg"},
-	{"payhop", "PayHop", "https://pay.hel.ink", "/hop-marks/payhop.svg"},
-}
-
 // appStrings are the app's own dictionaries (web/src/lib/i18n), so the footer and the top bar say what the app says.
 func appStrings(lang string) map[string]string {
 	out := map[string]string{}
@@ -210,6 +200,7 @@ type changePage struct {
 	Hreflang          []hreflangLink // the nine alternates and x-default
 	Home              template.URL   // "/" that keeps a per-language address's language
 	Feedback          string         // the Feedback link, "" without a hub address
+	Hub               string         // the hub address (Terms, Part of), "" without one
 }
 
 // changeOrigin is the site address the changelog states, as index.html does for the other pages.
@@ -224,7 +215,7 @@ func changeURL(lang string, page int) string {
 	return "/changelog?" + q.Encode()
 }
 
-func buildChangePage(r *http.Request, cfg Config) changePage {
+func buildChangePage(r *http.Request, cfg Config, family []familyApp) changePage {
 	lang := changeLang(r)
 	s := changeText[lang]
 	all := changes().Entries
@@ -234,7 +225,8 @@ func buildChangePage(r *http.Request, cfg Config) changePage {
 	p := changePage{Lang: lang, S: s, Page: page, Pages: pages, LangCode: strings.ToUpper(strings.SplitN(lang, "-", 2)[0])}
 	p.T = appStrings(lang)
 	p.PartPre, p.PartPost, _ = strings.Cut(p.T["footer.part_of"], "{name}")
-	p.Family = changeFamily
+	p.Family = family
+	p.Hub = cfg.feedbackBase()
 	p.Feedback = feedbackURL(cfg.feedbackBase(), "changelog", cfg.Version)
 	p.PageLabel = fmt.Sprintf(s.PageOf, page, pages)
 	explicit := explicitLang(r)
@@ -265,7 +257,7 @@ func buildChangePage(r *http.Request, cfg Config) changePage {
 }
 
 func (a *App) changelog(w http.ResponseWriter, r *http.Request) {
-	p := buildChangePage(r, a.cfg)
+	p := buildChangePage(r, a.cfg, a.familyApps())
 	h := w.Header()
 	setAppHeaders(h)
 	h.Set("Content-Type", "text/html; charset=utf-8")

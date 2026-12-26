@@ -61,8 +61,9 @@ var firstViewSrc string
 // firstViewTmpl is parsed once; each language renders a clone with its own words.
 var firstViewTmpl = template.Must(template.New("firstview").Funcs(template.FuncMap{
 	"t": func(string) string { return "" }, "hint": func() template.HTML { return "" }, "partOf": func() template.HTML { return "" },
-	"href": func(p string) template.URL { return template.URL(p) },
-	"icon": firstViewIcon,
+	"family": func(int) template.HTML { return "" },
+	"href":   func(p string) template.URL { return template.URL(p) },
+	"icon":   firstViewIcon,
 }).Parse(firstViewSrc))
 
 // The shapes of web/src/lib/components/Icon.svelte that the first view draws.
@@ -213,8 +214,7 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 // firstViewData is what firstview.html.tmpl reads.
 type firstViewData struct {
 	LangCode string
-	Break    bool // Japanese and Chinese start the accent phrase on its own line, as App.svelte does
-	Family   []familyApp
+	Break    bool   // Japanese and Chinese start the accent phrase on its own line, as App.svelte does
 	Feedback string // the Feedback link, "" without a hub address
 	Hub      string // the hub address, "" without one: the Privacy sentence and its link
 	NotePre  string // the Privacy sentence around its link (privacy.feedback)
@@ -240,11 +240,13 @@ func firstView(view, lang string, dict map[string]string, q, hub, feedback strin
 			return template.HTML(html.EscapeString(hintPre) + "<kbd>Ctrl/⌘ V</kbd>" + html.EscapeString(hintPost))
 		},
 		"partOf": func() template.HTML {
-			return template.HTML(html.EscapeString(partPre) + "<b>Hop Easy Link</b>" + html.EscapeString(partPost))
+			return template.HTML(html.EscapeString(partPre) + "<b>HEL.ink</b>" + html.EscapeString(partPost))
 		},
+		// the family list is filled in per request (App.fillFamily): the hub's registry is read after this
+		"family": func(size int) template.HTML { return template.HTML(familySlot(size)) },
 	})
 	var s strings.Builder
-	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), changeFamily, feedback, hub, notePre, notePost})
+	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), feedback, hub, notePre, notePost})
 	if err != nil {
 		panic(err) // the template is part of the binary: a broken one fails the tests, never a request
 	}
@@ -298,7 +300,7 @@ func (a *App) shell(name string, r *http.Request, h http.Header) (body []byte, k
 		return a.index, known
 	}
 	h.Add("Vary", "Cookie, Accept-Language")
-	return a.pages[pageLang(r)][key], known
+	return a.fillFamily(a.pages[pageLang(r)][key]), known
 }
 
 func isPublicPage(route string) bool {

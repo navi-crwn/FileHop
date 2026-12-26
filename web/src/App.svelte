@@ -10,7 +10,7 @@
   import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
-  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget } from './lib/core/actions';
+  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
   import { download, safeFileName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
@@ -19,21 +19,28 @@
   import { feedbackUrl, hubBase } from './lib/feedback';
   import { account, loadAccount, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
 
-  /* The other HOP apps, as the family manifest (hel.ink/hop-assets/apps.json) lists them.
-     Written out rather than fetched: the page loads nothing from another origin. */
+  /* The other HOP apps, in family order, with the names and marks the family manifest (hop-assets apps.json)
+     gives. Their addresses are never written here: the server reads them from this installation's hub
+     (account.family, from /api/v1/me), so a self-hosted family links to itself. No hub, no family list. */
   const FAMILY = [
-    { slug: 'hub', name: 'HOP ID', url: 'https://hel.ink', mark: '/hop-id-mark.png' },
-    { slug: 'linkhop', name: 'LinkHop', url: 'https://link.hel.ink', mark: '/hop-marks/linkhop.svg' },
-    { slug: 'biohop', name: 'BioHop', url: 'https://bio.hel.ink', mark: '/hop-marks/biohop.svg' },
-    { slug: 'pixelhop', name: 'PixelHop', url: 'https://pixel.hel.ink', mark: '/hop-marks/pixelhop.svg' },
-    { slug: 'notehop', name: 'NoteHop', url: 'https://note.hel.ink', mark: '/hop-marks/notehop.svg' },
-    { slug: 'payhop', name: 'PayHop', url: 'https://pay.hel.ink', mark: '/hop-marks/payhop.svg' }
+    { slug: 'hub', name: 'HOP ID', mark: '/hop-id-mark.png' },
+    { slug: 'linkhop', name: 'LinkHop', mark: '/hop-marks/linkhop.svg' },
+    { slug: 'biohop', name: 'BioHop', mark: '/hop-marks/biohop.svg' },
+    { slug: 'pixelhop', name: 'PixelHop', mark: '/hop-marks/pixelhop.svg' },
+    { slug: 'notehop', name: 'NoteHop', mark: '/hop-marks/notehop.svg' },
+    { slug: 'payhop', name: 'PayHop', mark: '/hop-marks/payhop.svg' }
   ];
+  const family = $derived(
+    FAMILY.flatMap(app => {
+      const url = account.family.find(f => f.slug === app.slug)?.url;
+      return url ? [{ ...app, url }] : [];
+    })
+  );
 
   /* Signed in through the hub, another app opens through the hub's launcher (/apps/{slug}),
      which signs the person in there too; the bare address would land them signed out in an
-     app they have not used yet. Signed out, the public address is the right one. */
-  function familyHref(app: (typeof FAMILY)[number]): string {
+     app they have not used yet. Signed out, the app's own address is the right one. */
+  function familyHref(app: (typeof family)[number]): string {
     if (!account.signedIn || !account.hubUrl) return app.url;
     const hub = account.hubUrl.replace(/\/+$/, '');
     return app.slug === 'hub' ? `${hub}/dashboard` : `${hub}/apps/${app.slug}`;
@@ -126,6 +133,13 @@
   const doneCount = $derived.by(() => { void version; return queue.jobs.filter(j => j.status === 'done').length; });
   const totalCount = $derived.by(() => { void version; return queue.jobs.length; });
   const running = $derived.by(() => { void version; return queue.jobs.some(j => j.status === 'running'); });
+  /* "Convert all to…": offered when the files still to convert are of two kinds or more (one kind has its group's chips) */
+  const allTo = $derived.by(() => {
+    void version;
+    const open = queue.jobs.filter(allToEligible);
+    return new Set(open.map(j => j.det.category)).size > 1 ? allToChoices(queue.jobs) : [];
+  });
+  const allToTotal = $derived.by(() => { void version; return queue.jobs.filter(allToEligible).length; });
 
   /* ------------------------------------------------------- language + theme */
 
@@ -433,6 +447,27 @@
     bump();
   }
 
+  /** "Convert all to…": every file that can become the format gets it; the others keep their own choice. */
+  function applyAllTo(sel: HTMLSelectElement) {
+    const format = sel.value;
+    sel.value = '';
+    const choice = allTo.find(c => c.format === format);
+    if (!choice) return;
+    let changed = 0;
+    const open = queue.jobs.filter(allToEligible);
+    for (const j of open) {
+      const id = allToAction(j, format);
+      if (!id) continue;
+      if (j.action !== id) queue.setAction(j, id);
+      changed++;
+    }
+    bump();
+    const def = actionDef(choice.label);
+    const name = def ? actionLabel(def) : format.toUpperCase();
+    const kept = open.length - changed;
+    showToast(kept > 0 ? i18n.t('queue.all_to_some', { format: name, n: changed, kept }) : i18n.t('queue.all_to_done', { format: name, n: changed }));
+  }
+
   async function runOne(job: Job) {
     await queue.runOne(job);
     bump();
@@ -701,6 +736,17 @@
           </h2>
           <span class="spacer"></span>
           {#if totalCount > 0}
+            {#if allTo.length}
+              <label class="all-to">
+                <select class="select" data-all-to aria-label={i18n.t('queue.all_to')} onchange={(e) => applyAllTo(e.currentTarget)} disabled={running}>
+                  <option value="">{i18n.t('queue.all_to')}</option>
+                  {#each allTo as c (c.format)}
+                    {@const d = actionDef(c.label)}
+                    <option value={c.format}>{d ? actionLabel(d) : c.format} · {i18n.t('queue.all_to_count', { n: c.count, total: allToTotal })}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
             <button class="tbtn secondary" type="button" onclick={runAll} disabled={running || !runnable}>
               <Icon name="play" size={16} />{i18n.t('queue.run_all')}
             </button>
@@ -836,12 +882,14 @@
       <a href={withLang('/send')} aria-current={sendPage ? 'page' : undefined}><Icon name="upload" size={18} />{i18n.t('send.nav')}</a>
       <a href={withLang('/changelog')}><Icon name="text" size={18} />{i18n.t('footer.changelog')}</a>
     </nav>
-    <p class="shell-label">{i18n.t('footer.family')}</p>
-    <nav class="shell-nav" aria-label={i18n.t('footer.family')}>
-      {#each FAMILY as app (app.url)}
-        <a href={familyHref(app)} rel="noopener"><img src={app.mark} alt="" width="18" height="18" />{app.name}</a>
-      {/each}
-    </nav>
+    {#if family.length}
+      <p class="shell-label">{i18n.t('footer.family')}</p>
+      <nav class="shell-nav" aria-label={i18n.t('footer.family')}>
+        {#each family as app (app.slug)}
+          <a href={familyHref(app)} rel="noopener"><img src={app.mark} alt="" width="18" height="18" />{app.name}</a>
+        {/each}
+      </nav>
+    {/if}
     {#if dash}
       <div class="shell-pal" role="group" aria-label={i18n.t('palette.label')}>
         <p class="shell-label">{i18n.t('palette.label')}</p>
@@ -854,19 +902,21 @@
     {/if}
     <nav class="shell-side-foot" aria-label={i18n.t('footer.support')}>
       <ul>
-        <li><a href="https://hel.ink/help" rel="noopener">{i18n.t('footer.help')}</a></li>
+        {#if feedbackHub}<li><a href="{feedbackHub}/help" rel="noopener">{i18n.t('footer.help')}</a></li>{/if}
         {#if feedback}<li><a href={feedback} target="_blank" rel="noopener">{i18n.t('footer.feedback')}</a></li>{/if}
-        <li><a href="https://hel.ink/terms" rel="noopener">{i18n.t('footer.terms')}</a></li>
+        {#if feedbackHub}<li><a href="{feedbackHub}/terms" rel="noopener">{i18n.t('footer.terms')}</a></li>{/if}
         <li><a href="/#privacy">{i18n.t('footer.privacy')}</a></li>
         <li><a href={withLang('/changelog')}>{i18n.t('footer.changelog')}</a></li>
         <li><a href="https://github.com/navi-crwn/FileHop" rel="noopener">GitHub</a></li>
-        <li><a href="https://hel.ink/announcements" rel="noopener">{i18n.t('announce.title')}</a></li>
+        {#if feedbackHub}<li><a href="{feedbackHub}/announcements" rel="noopener">{i18n.t('announce.title')}</a></li>{/if}
       </ul>
     </nav>
-    <a class="ft-part" href="https://hel.ink" rel="noopener">
-      <img src="/hop-id-mark.png" alt="" width="20" height="20" />
-      <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>Hop Easy Link</b>{/if}{part}{/each}</span>
-    </a>
+    {#if feedbackHub}
+      <a class="ft-part" href={feedbackHub} rel="noopener">
+        <img src="/hop-id-mark.png" alt="" width="20" height="20" />
+        <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>HEL.ink</b>{/if}{part}{/each}</span>
+      </a>
+    {/if}
   </aside>
   {#if navOpen}<div class="shell-scrim" onclick={() => (navOpen = false)} role="presentation"></div>{/if}
 
@@ -1034,10 +1084,12 @@
       </section>
 
       <footer class="ft">
-        <a class="ft-part" href="https://hel.ink" rel="noopener">
-          <img src="/hop-id-mark.png" alt="" width="20" height="20" />
-          <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>Hop Easy Link</b>{/if}{part}{/each}</span>
-        </a>
+        {#if feedbackHub}
+          <a class="ft-part" href={feedbackHub} rel="noopener">
+            <img src="/hop-id-mark.png" alt="" width="20" height="20" />
+            <span>{#each i18n.t('footer.part_of').split('{name}') as part, i}{#if i > 0}<b>HEL.ink</b>{/if}{part}{/each}</span>
+          </a>
+        {/if}
         <div class="ft-grid">
           <div class="ft-col ft-brand">
             <b><img src="/mark.svg" alt="" width="20" height="20" /><span class="hop-name hop-name-filehop">FileHop</span></b>
@@ -1057,18 +1109,20 @@
             <h2 class="ft-h">{i18n.t('footer.policies')}</h2>
             <nav aria-label={i18n.t('footer.policies')}>
               <a href="#privacy">{i18n.t('footer.privacy')}</a>
-              <a href="https://hel.ink/terms" rel="noopener">{i18n.t('footer.terms')}</a>
+              {#if feedbackHub}<a href="{feedbackHub}/terms" rel="noopener">{i18n.t('footer.terms')}</a>{/if}
               <button class="ft-link" type="button" onclick={() => (licensesOpen = true)}>{i18n.t('footer.licenses')}</button>
             </nav>
           </div>
-          <div class="ft-col">
-            <h2 class="ft-h">{i18n.t('footer.family')}</h2>
-            <nav aria-label={i18n.t('footer.family')}>
-              {#each FAMILY as app (app.url)}
-                <a href={familyHref(app)} rel="noopener"><img src={app.mark} alt="" width="16" height="16" />{app.name}</a>
-              {/each}
-            </nav>
-          </div>
+          {#if family.length}
+            <div class="ft-col">
+              <h2 class="ft-h">{i18n.t('footer.family')}</h2>
+              <nav aria-label={i18n.t('footer.family')}>
+                {#each family as app (app.slug)}
+                  <a href={familyHref(app)} rel="noopener"><img src={app.mark} alt="" width="16" height="16" />{app.name}</a>
+                {/each}
+              </nav>
+            </div>
+          {/if}
         </div>
         <p class="ft-copy">© 2026 navi-crwn · MIT License</p>
       </footer>
@@ -1130,6 +1184,7 @@
         <li><b>libheif</b> (libheif-js 1.23) — LGPL-3.0, reads HEIC</li>
         <li><b>libjxl</b> (jSquash 1.3) — BSD-3-Clause and Apache-2.0, JPEG XL</li>
         <li><b>gifenc</b> 1.0 — MIT</li>
+        <li><b>read-excel-file</b> 9 — MIT, reads Excel workbooks</li>
         <li><b>Inter, Instrument Serif, JetBrains Mono</b> — SIL OFL 1.1</li>
       </ul>
       <p class="small faint" style="margin-top:12px">{i18n.t('licenses.no_agpl')}</p>

@@ -1,0 +1,154 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/navi-crwn/FileHop/internal/db"
+	"github.com/navi-crwn/FileHop/web"
+)
+
+// builtHubApp serves the real web/dist with a hub configured, whose registry is the given list.
+func builtHubApp(t *testing.T, sso bool, reg []hubApp) (*App, *httptest.Server) {
+	t.Helper()
+	d, err := db.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	cfg := Config{Version: "test", SSOClient: "filehop"}
+	if sso {
+		cfg.SSOURL, cfg.SSOSecret = "https://id.family.example", testSecret
+	}
+	a, err := New(cfg, d, web.Dist())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.hubUp = func() bool { return true }
+	a.ann = nil
+	if sso {
+		a.setHubApps(reg)
+	}
+	srv := httptest.NewServer(a.Handler())
+	t.Cleanup(srv.Close)
+	return a, srv
+}
+
+// links people click (the canonical and hreflang addresses are the site's own, set in index.html)
+var prodLink = regexp.MustCompile(`<a [^>]*href="https?://([a-z]+\.)?hel\.ink[^"]*"`)
+
+// A self-hosted family links to itself: the family list, Help, Terms, Announcements and "Part of" follow the
+// hub this FileHop is connected to and the addresses its registry gives, never the public hel.ink apps. Apps
+// the hub hides or has paused are left out.
+func TestFamilyLinksFollowTheHub(t *testing.T) {
+	_, srv := builtHubApp(t, true, []hubApp{
+		{Slug: "pixelhop", URL: "https://pics.family.example/", Status: "active"},
+		{Slug: "notehop", URL: "https://notes.family.example", Status: "paused"},
+		{Slug: "linkhop", URL: "https://links.family.example", Status: "active", Hidden: true},
+		{Slug: "payhop", URL: "javascript:alert(1)", Status: "active"},
+		{Slug: "filehop", URL: "https://files.family.example", Status: "active"},
+	})
+	for _, path := range []string{"/", "/send", "/changelog"} {
+		_, body := fetchPage(t, srv.URL+path)
+		if m := prodLink.FindAllString(body, -1); len(m) > 0 {
+			t.Errorf("%s still links to production: %v", path, m)
+		}
+		for _, want := range []string{`href="https://pics.family.example"`, `href="https://id.family.example"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: missing %s", path, want)
+			}
+		}
+		for _, gone := range []string{"notes.family.example", "links.family.example", "javascript:", "files.family.example"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s: lists %s, which the hub does not offer here", path, gone)
+			}
+		}
+	}
+	_, body := fetchPage(t, srv.URL+"/send")
+	for _, want := range []string{`href="https://id.family.example/help"`, `href="https://id.family.example/terms"`, `href="https://id.family.example/announcements"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/send: missing %s", want)
+		}
+	}
+
+	// the browser app reads the same list from /api/v1/me
+	res, err := http.Get(srv.URL + "/api/v1/me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var me struct {
+		Family []struct{ Slug, URL string } `json:"family"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&me); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, f := range me.Family {
+		got = append(got, f.Slug+"="+f.URL)
+	}
+	if strings.Join(got, " ") != "hub=https://id.family.example pixelhop=https://pics.family.example" {
+		t.Errorf("/api/v1/me family = %v", got)
+	}
+}
+
+// "Part of HEL.ink" names the site by its name and links to the hub this FileHop is connected to.
+func TestPartOfNamesHELinkAndLinksToTheHub(t *testing.T) {
+	_, srv := builtHubApp(t, true, nil)
+	for _, path := range []string{"/", "/send", "/changelog", "/changelog?lang=de"} {
+		_, body := fetchPage(t, srv.URL+path)
+		// old release notes may still quote the former name; the page's own words may not
+		for _, m := range regexp.MustCompile(`(?s)<a class="ft-part".*?</a>`).FindAllString(body, -1) {
+			if strings.Contains(m, "Hop Easy Link") {
+				t.Errorf("%s: \"Part of\" still says Hop Easy Link", path)
+			}
+		}
+		if !regexp.MustCompile(`<a class="ft-part" href="https://id\.family\.example" rel="noopener">.*?<b>HEL\.ink</b>`).MatchString(body) {
+			t.Errorf("%s: no \"Part of HEL.ink\" linking to the hub", path)
+		}
+	}
+}
+
+// Without a hub there is no family: no family list, no Help/Terms/Announcements on hel.ink, no "Part of".
+func TestNoHubNoFamilyLinks(t *testing.T) {
+	_, srv := builtHubApp(t, false, nil)
+	for _, path := range []string{"/", "/send", "/changelog"} {
+		_, body := fetchPage(t, srv.URL+path)
+		if m := prodLink.FindAllString(body, -1); len(m) > 0 {
+			t.Errorf("%s links to production without a hub: %v", path, m)
+		}
+		if strings.Contains(body, "/hop-marks/") || strings.Contains(body, `class="ft-part"`) {
+			t.Errorf("%s shows the family list without a hub", path)
+		}
+	}
+}
+
+// The registry is read with a request signed as this app, and only http(s) answers are kept.
+func TestFamilyRegistryIsSignedAsFileHop(t *testing.T) {
+	var gotApp, gotPath string
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotApp, gotPath = r.Header.Get("X-HOP-App"), r.URL.Path
+		if r.Header.Get("X-HOP-Signature") == "" {
+			http.Error(w, "unsigned", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"data":[{"slug":"linkhop","url":"https://l.example","status":"active","hidden":false}]}`))
+	}))
+	defer hub.Close()
+	apps, err := fetchHubApps(context.Background(), regTrip{client: hub.Client(), base: hub.URL, app: "filehop", secret: testSecret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotApp != "filehop" || gotPath != "/api/hop/apps" {
+		t.Errorf("signed as %q for %q", gotApp, gotPath)
+	}
+	if len(apps) != 1 || apps[0].Slug != "linkhop" || apps[0].URL != "https://l.example" {
+		t.Errorf("apps = %+v", apps)
+	}
+}
