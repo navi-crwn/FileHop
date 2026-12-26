@@ -3,7 +3,7 @@ import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
 import {
-  assertSafeName, zipDeclaredSize, checkLimits, checkActual, readTar,
+  assertSafeName, zipDeclaredSize, checkLimits, checkActual, readTar, verifyZipEntries,
   type Entry
 } from '../zip';
 
@@ -30,6 +30,7 @@ async function entriesOf(file: File, ext: string): Promise<Entry[]> {
     } catch {
       throw new Error('archive_bad_zip');
     }
+    verifyZipEntries(buf, files);
     const out: Entry[] = [];
     let total = 0;
     let largest = 0;

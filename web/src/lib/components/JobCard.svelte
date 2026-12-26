@@ -81,7 +81,7 @@
   const errText = $derived.by(() => {
     if (!job.error) return '';
       const known = ['cannot_decode', 'avif_not_supported', 'encoder_missing', 'bad_page_selection',
-        'archive_too_big', 'archive_ratio', 'archive_unsafe_path', 'archive_bad_zip',
+        'archive_too_big', 'archive_ratio', 'archive_unsafe_path', 'archive_bad_zip', 'archive_damaged',
         'json_parse', 'csv_parse', 'yaml_parse', 'unsupported_action', 'worker_crash',
         'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory'];
     if (known.includes(errorKey)) {

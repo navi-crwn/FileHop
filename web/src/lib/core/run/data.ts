@@ -111,7 +111,9 @@ function flattenCell(v: unknown): Cell {
 function toCsv(table: Table, delim: string): string {
   return Papa.unparse(
     { fields: table.headers, data: table.rows.map(r => r.map(c => (c === null ? '' : String(c)))) },
-    { delimiter: delim, newline: '\n' }
+    // escapeFormulae: a cell that starts with = + - @ (or a tab/CR) gets a leading ' so Excel and Sheets show it
+    // as text instead of running it (=HYPERLINK(...) in someone's JSON is not a live link in the CSV).
+    { delimiter: delim, newline: '\n', escapeFormulae: true }
   ) + '\n';
 }
 
