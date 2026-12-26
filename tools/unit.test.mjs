@@ -829,7 +829,7 @@ test('runAll runs the merge once and skips the absorbed cards', async () => {
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
 /* U-1: the family list in the app is the family manifest (hop-assets apps.json, copied to tools/hop-apps.json),
-   minus FileHop itself, in names and marks only: the addresses come from this installation's hub (PX2-02). */
+   minus FileHop itself, in names and marks only: the addresses come from this installation's hub. */
 test('FAMILY in App.svelte equals the family manifest, without FileHop, and carries no address', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const block = src.match(/const FAMILY = \[([\s\S]*?)\n  \];/)[1];
@@ -845,7 +845,7 @@ test('FAMILY in App.svelte equals the family manifest, without FileHop, and carr
   }
 });
 
-/* PX2-02 for FileHop: no link a person clicks goes to the public hel.ink apps; family, Help, Terms,
+/* No link a person clicks goes to the public hel.ink apps; family, Help, Terms,
    Announcements and "Part of" follow the hub (account.family / account.hubUrl) or are left out. */
 test('App.svelte links to the configured hub and its apps, never to *.hel.ink', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
