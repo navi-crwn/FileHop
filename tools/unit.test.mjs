@@ -1321,7 +1321,7 @@ test('on the home page the converter sits right under the hero, before the expla
 
 test('the home page copy has no developer jargon in any language', () => {
   const keys = ['hero.lead', 'hero.proof', 'how.title', 'how.s1_p', 'how.s2_p', 'how.s3_p', 'home.two_convert_p',
-    'formats.images_v', 'formats.hash_v', 'formats.soon', 'privacy.body', 'settings.title', 'confirm.drop_ok', 'err.out_of_memory'];
+    'formats.images_v', 'formats.hash_v', 'formats.soon', 'privacy.body', 'settings.title', 'nav.settings', 'confirm.drop_ok', 'err.out_of_memory'];
   const jargon = /WASM|WebAssembly|blob URL|File API|main thread|Network tab|\bCPU\b|pandoc|WebCodecs|encoder|max width|Engine/i;
   const dirL = new URL('../web/src/lib/i18n/', import.meta.url);
   for (const n of readdirSync(dirL).filter(f => f.endsWith('.json'))) {
