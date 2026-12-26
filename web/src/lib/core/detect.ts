@@ -192,6 +192,9 @@ function detectRaw(b: Uint8Array, hexed: string, ext: string): Detection | null 
   return { mime: 'image/x-raw', ext, category: 'image', label: `RAW (${ext.toUpperCase()})`, mismatch: false, confidence: 'high' };
 }
 
+/** Office documents are ZIP files inside, so a .xlsx that reads as ZIP is not lying about its type. */
+const OFFICE_EXT = new Set(['xlsx', 'xlsm', 'docx', 'pptx', 'odt', 'ods', 'odp']);
+
 export async function detectFile(file: File): Promise<Detection> {
   const slice = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
   const hexed = hex(slice, 4096);
@@ -207,7 +210,7 @@ export async function detectFile(file: File): Promise<Detection> {
     if (matchHead(sig.head, view)) {
       const nameExtNormalized = nameExt === 'jpeg' ? 'jpg' : nameExt === 'tif' ? 'tiff' : nameExt;
       const ok = nameExtNormalized === sig.ext || (sig.ext === 'jpg' && nameExt === 'jpeg') ||
-        (sig.ext === 'zip' && (nameExt === 'zip' || nameExt === '')) ||
+        (sig.ext === 'zip' && (nameExt === 'zip' || nameExt === '' || OFFICE_EXT.has(nameExt))) ||
         (sig.ext === 'jpg' && (nameExt === 'jfif' || nameExt === 'jpe'));
       return {
         mime: sig.mime, ext: sig.ext, category: sig.category, label: sig.label,

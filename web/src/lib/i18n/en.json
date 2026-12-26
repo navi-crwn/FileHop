@@ -64,8 +64,8 @@
   "job.saved": "{pct}% smaller",
   "job.bigger": "{pct}% larger",
   "job.same_size": "same size",
-  "job.mismatch": "Name ≠ content",
-  "job.mismatch_title": "The file name suggests a different type than the bytes inside. FileHop read the bytes, which is what matters.",
+  "job.mismatch": "Type doesn't match name",
+  "job.mismatch_title": "The name ends in .{ext}, but the file inside is {label}. FileHop goes by what is inside, so it offers {label} conversions.",
   "job.detected": "Detected",
   "job.hashing": "Hashing",
   "group.image": "Images",
@@ -347,5 +347,9 @@
   "licenses.lgpl": "libheif, which reads HEIC, is LGPL-3.0. It is a separate file next to the page, unchanged, so it can be replaced. HEIC is only read, never written.",
   "err.yaml_parse": "That file is not valid YAML. Check the indentation and the colons, then try again.",
   "err.generic": "FileHop could not convert this file. Try another format, or check that the file opens on your device.",
-  "err.details": "Technical details"
+  "err.details": "Technical details",
+  "job.mismatch_plain": "The name suggests another type, but the file inside is {label}. FileHop goes by what is inside.",
+  "err.pdf_damaged": "This PDF is damaged or is not really a PDF. Open it on your device and save it as PDF again, then try once more.",
+  "err.pdf_encrypted": "This PDF is protected with a password, so FileHop cannot change it. Remove the password in your PDF app first.",
+  "err.office_unsupported": "Office documents (.xlsx, .docx, .pptx and the like) are not supported yet. Save the sheet as CSV in your spreadsheet app, then drop the CSV here."
 }

@@ -64,8 +64,8 @@
   "job.saved": "{pct}% menor",
   "job.bigger": "{pct}% maior",
   "job.same_size": "mesmo tamanho",
-  "job.mismatch": "Nome ≠ conteúdo",
-  "job.mismatch_title": "O nome sugere um tipo diferente dos bytes lá dentro. O FileHop leu os bytes, que são o que importa.",
+  "job.mismatch": "Tipo diferente do nome",
+  "job.mismatch_title": "O nome termina em .{ext}, mas o conteúdo é {label}. O FileHop segue o conteúdo, então oferece conversões de {label}.",
   "job.detected": "Detectado",
   "job.hashing": "Calculando hash",
   "group.image": "Imagens",
@@ -347,5 +347,9 @@
   "licenses.lgpl": "O libheif, que lê HEIC, é LGPL-3.0. É um arquivo separado ao lado da página, sem alterações, então pode ser substituído. O HEIC só é lido, nunca escrito.",
   "err.yaml_parse": "Esse arquivo não é um YAML válido. Confira a indentação e os dois-pontos e tente de novo.",
   "err.generic": "O FileHop não conseguiu converter este arquivo. Tente outro formato ou confira se o arquivo abre no seu dispositivo.",
-  "err.details": "Detalhes técnicos"
+  "err.details": "Detalhes técnicos",
+  "job.mismatch_plain": "O nome sugere outro tipo, mas o conteúdo é {label}. O FileHop segue o conteúdo.",
+  "err.pdf_damaged": "Este PDF está danificado ou não é realmente um PDF. Abra no seu dispositivo, salve de novo como PDF e tente outra vez.",
+  "err.pdf_encrypted": "Este PDF tem senha, então o FileHop não consegue alterá-lo. Remova a senha no seu aplicativo de PDF primeiro.",
+  "err.office_unsupported": "Documentos do Office (.xlsx, .docx, .pptx e parecidos) ainda não são suportados. Salve a planilha como CSV no seu aplicativo e solte o CSV aqui."
 }

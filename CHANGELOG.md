@@ -13,8 +13,13 @@ What changed in FileHop, written for the people who use it. The format follows [
 - **Cards, notes under the format buttons.** Choosing GIF or PDF for an image now shows one short line saying what to expect (one frame and 256 colours; one A4 page). The line for PDF existed in the code but had no text and was never shown. All nine languages are covered.
 - **Licenses and Engine settings.** The list of libraries now includes libheif (LGPL-3.0), libjxl, UTIF and gifenc, with a sentence saying libheif is a separate unchanged file that can be replaced.
 
+### Changed
+
+- **Cards, type check.** The badge "Name ≠ content" is now "Type doesn't match name", and a line under the file name says what the name claims and what the file really is (for example: the name ends in .TXT, but the file inside is PNG). Reason: the symbol did not explain itself, and the explanation was only in a tooltip that phones never show.
+
 ### Fixed
 
+- **Cards, damaged PDFs and Office files.** A damaged PDF showed the library's own text ("Invalid PDF structure"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of "not a readable ZIP", the card says Office documents are not supported yet and suggests saving the sheet as CSV. Reason: the old messages blamed the wrong thing.
 - **Cards, error messages.** A YAML file that could not be read showed the code `err.yaml_parse` instead of a sentence, and a few other failures showed a short code or an English message from a library. Every failure now shows a plain sentence in your language; the original text, when there is one, sits under "Technical details". A check now fails the build when the code asks for a sentence that is missing from the dictionary. Reason: a code tells you nothing about what to do next.
 - **Images, TIFF.** TIFF files could not be opened in Chrome, Edge and Firefox even though the formats section said they could: the card showed "the browser could not decode this file". FileHop now reads TIFF itself (uncompressed and LZW were tried). Reason: Safari is the only browser that opens TIFF, so everyone else was promised something that did not work.
 
