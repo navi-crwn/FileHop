@@ -6,6 +6,7 @@
    hides the control, so the standalone build keeps working unchanged. */
 
 import { parseAnnouncements, type Announcement } from './announcements';
+import { parseFamily } from './feedback';
 
 export interface Account {
   ready: boolean;
@@ -22,6 +23,8 @@ export interface Account {
   pixelhop: { url: string; max: number } | null;
   /** the family notices the hub has live for this app (a member only); empty means no card */
   announcements: Announcement[];
+  /** the HOP apps this installation's hub lists, at the addresses it gives (empty without a hub) */
+  family: { slug: string; url: string }[];
 }
 
 export const account: Account = $state({
@@ -35,7 +38,8 @@ export const account: Account = $state({
   version: '',
   logoutUrl: '',
   pixelhop: null,
-  announcements: []
+  announcements: [],
+  family: []
 });
 
 export async function loadAccount(): Promise<void> {
@@ -52,6 +56,7 @@ export async function loadAccount(): Promise<void> {
     account.version = typeof me.version === 'string' ? me.version : '';
     account.logoutUrl = typeof me.logout_url === 'string' ? me.logout_url : '';
     account.announcements = account.signedIn ? parseAnnouncements(me.announcements) : [];
+    account.family = parseFamily(me.family);
     const px = me.pixelhop;
     account.pixelhop = account.signedIn && px && typeof px.url === 'string' && typeof px.max === 'number' ? { url: px.url, max: px.max } : null;
   } catch {

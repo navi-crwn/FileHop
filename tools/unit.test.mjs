@@ -765,25 +765,36 @@ test('runAll runs the merge once and skips the absorbed cards', async () => {
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
 /* U-1: the family list in the app is the family manifest (hop-assets apps.json, copied to tools/hop-apps.json),
-   minus FileHop itself; the footer is the only place that lists it now. */
-test('FAMILY in App.svelte equals the family manifest, without FileHop', () => {
+   minus FileHop itself, in names and marks only: the addresses come from this installation's hub (PX2-02). */
+test('FAMILY in App.svelte equals the family manifest, without FileHop, and carries no address', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const block = src.match(/const FAMILY = \[([\s\S]*?)\n  \];/)[1];
-  const got = [...block.matchAll(/\{ slug: '([^']+)', name: '([^']+)', url: '([^']+)', mark: '([^']+)' \}/g)]
-    .map(m => ({ slug: m[1], name: m[2], url: m[3], mark: m[4] }));
+  const got = [...block.matchAll(/\{ slug: '([^']+)', name: '([^']+)', mark: '([^']+)' \}/g)]
+    .map(m => ({ slug: m[1], name: m[2], mark: m[3] }));
   const manifest = JSON.parse(readFileSync(new URL('./hop-apps.json', import.meta.url), 'utf8'));
-  const want = manifest.apps.filter(a => a.public && a.slug !== 'filehop').map(a => ({ slug: a.slug, name: a.name, url: a.url }));
-  assert.deepEqual(got.map(({ slug, name, url }) => ({ slug, name, url })), want);
+  const want = manifest.apps.filter(a => a.public && a.slug !== 'filehop').map(a => ({ slug: a.slug, name: a.name }));
+  assert.deepEqual(got.map(({ slug, name }) => ({ slug, name })), want);
+  assert.ok(!/url:/.test(block), 'no address written into the family list');
   for (const a of got) {
     assert.equal(a.mark, a.slug === 'hub' ? '/hop-id-mark.png' : `/hop-marks/${a.slug}.svg`);
     assert.ok(existsSync(new URL(`../web/public${a.mark}`, import.meta.url)), `${a.mark} is vendored`);
   }
 });
 
+/* PX2-02 for FileHop: no link a person clicks goes to the public hel.ink apps; family, Help, Terms,
+   Announcements and "Part of" follow the hub (account.family / account.hubUrl) or are left out. */
+test('App.svelte links to the configured hub and its apps, never to *.hel.ink', () => {
+  const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
+  assert.equal(src.match(/href="https?:\/\/([a-z]+\.)?hel\.ink[^"]*"/g), null);
+  assert.match(src, /account\.family\.find/);
+  for (const page of ['help', 'terms', 'announcements']) assert.ok(src.includes(`href="{feedbackHub}/${page}"`), page);
+  assert.equal((src.match(/\{#each family as app \(app\.slug\)\}/g) ?? []).length, 2, 'sidebar and footer read the hub list');
+});
+
 test('the top bar has no app grid; the family list lives in the footer', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   assert.ok(!/class="apps/.test(src) && !/SWITCHER/.test(src));
-  assert.match(src, /\{#each FAMILY as app/);
+  assert.match(src, /\{#each family as app/);
   assert.match(src, /href=\{withLang\('\/changelog'\)\}/); // the link keeps the language of a per-language address
 });
 
@@ -900,7 +911,7 @@ test('dashboard chrome follows the family spec', () => {
   assert.ok(start > 0 && end > start, 'dashboard block found');
   const dash = src.slice(start, src.indexOf('</main>', start));
   assert.ok(dash.includes('class="shell-side"') && dash.includes('class="topbar shell-top"'), 'sidebar and topbar exist');
-  assert.ok(dash.includes('{#each FAMILY as app'), 'the HOP family list is in the sidebar');
+  assert.ok(dash.includes('{#each family as app'), 'the HOP family list is in the sidebar');
   assert.ok(!src.includes("slug: 'filehop'"), 'FileHop is not in its own family list');
   assert.ok(dash.includes('{@render tools()}'), 'topbar uses the shared tools (add, language, theme, account)');
   const t0 = src.indexOf('{#snippet tools()}');
@@ -1107,18 +1118,19 @@ const footItems = (html) => {
   const nav = html.slice(start, html.indexOf('</nav>', start))
     .replace(/\{\{href "([^"]*)"\}\}/g, '$1').replace(/\{withLang\('([^']*)'\)\}/g, '$1')
     .replace(/\{\{t "([^"]*)"\}\}/g, '$1').replace(/\{i18n\.t\('([^']*)'\)\}/g, '$1')
-    // the Feedback item is the one conditional item: drawn only with a hub address, the same address in both copies
-    .replace(/\{\{if \.Feedback\}\}|\{\{end\}\}|\{#if feedback\}|\{\/if\}/g, '').replace(/\{\{\.Feedback\}\}|\{feedback\}/g, 'FEEDBACK');
+    // Feedback, Help, Terms and Announcement are drawn only with a hub address, the same address in both copies
+    .replace(/\{\{if \.(Feedback|Hub)\}\}|\{\{end\}\}|\{#if (feedback|feedbackHub)\}|\{\/if\}/g, '').replace(/\{\{\.Feedback\}\}|\{feedback\}/g, 'FEEDBACK')
+    .replace(/\{\{\.Hub\}\}|\{feedbackHub\}/g, 'HUB');
   return [...nav.matchAll(/<li><a href="?([^"\s>]*)"?[^>]*>([^<]*)<\/a><\/li>/g)].map((m) => [m[1], m[2]]);
 };
 const FOOT = [
-  ['https://hel.ink/help', 'footer.help'],
+  ['HUB/help', 'footer.help'],
   ['FEEDBACK', 'footer.feedback'],
-  ['https://hel.ink/terms', 'footer.terms'],
+  ['HUB/terms', 'footer.terms'],
   ['/#privacy', 'footer.privacy'],
   ['/changelog', 'footer.changelog'],
   ['https://github.com/navi-crwn/FileHop', 'GitHub'],
-  ['https://hel.ink/announcements', 'announce.title']
+  ['HUB/announcements', 'announce.title']
 ];
 test('the sidebar foot lists Help, Feedback, Terms, Privacy, Changelog, GitHub, Announcement in that order, in the app and in the first view', () => {
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
@@ -1139,10 +1151,11 @@ test('"Part of Hop Easy Link" comes right after the foot, as the last element of
   const src = readFileSync(new URL('../web/src/App.svelte', import.meta.url), 'utf8');
   const from = src.indexOf('<aside class="shell-side"');
   const side = src.slice(from, src.indexOf('</aside>', from));
-  assert.match(side, /<\/nav>\s*<a class="ft-part" href="https:\/\/hel\.ink"[\s\S]*<\/a>\s*$/);
+  // it points at this installation's hub, and is left out without one
+  assert.match(side, /<\/nav>\s*\{#if feedbackHub\}\s*<a class="ft-part" href=\{feedbackHub\}[\s\S]*<\/a>\s*\{\/if\}\s*$/);
   assert.ok(side.indexOf('shell-side-foot') < side.indexOf('ft-part'));
   const fv = readFileSync(new URL('../internal/app/firstview.html.tmpl', import.meta.url), 'utf8');
-  assert.match(fv, /<nav class="shell-side-foot"[\s\S]*?<\/nav><a class="ft-part" href="https:\/\/hel\.ink"[\s\S]*?<\/aside>/);
+  assert.match(fv, /<nav class="shell-side-foot"[\s\S]*?<\/nav>\{\{if \.Hub\}\}<a class="ft-part" href="\{\{\.Hub\}\}"[\s\S]*?<\/aside>/);
 });
 test('every language has the new Help word and the announcement label', () => {
   for (const f of readdirSync(new URL('../web/src/lib/i18n/', import.meta.url)).filter((n) => n.endsWith('.json'))) {
@@ -1165,6 +1178,14 @@ const fbSrc = ts.transpileModule(readFileSync(new URL('../web/src/lib/feedback.t
 }).outputText;
 writeFileSync(join(dir, 'feedback.mjs'), fbSrc);
 const fb = await import(pathToFileURL(join(dir, 'feedback.mjs')).href);
+test('parseFamily keeps only known slugs with an http(s) address', () => {
+  assert.deepEqual(fb.parseFamily([
+    { slug: 'hub', url: 'https://id.example/' }, { slug: 'pixelhop', url: 'http://localhost:8003' },
+    { slug: 'x', url: 'javascript:alert(1)' }, { slug: 'Bad Slug', url: 'https://a.example' }, null, 'str', { slug: 'payhop' }
+  ]), [{ slug: 'hub', url: 'https://id.example' }, { slug: 'pixelhop', url: 'http://localhost:8003' }]);
+  assert.deepEqual(fb.parseFamily(undefined), []);
+});
+
 test('the Feedback link names the app, a fixed screen and the version, and is empty without a hub address', () => {
   assert.equal(fb.feedbackUrl('https://hel.ink/', '/', '1.4.0'), 'https://hel.ink/feedback?app=filehop&from=home&v=1.4.0');
   assert.equal(fb.feedbackUrl('https://hub.example.org', '/dashboard', 'dev'), 'https://hub.example.org/feedback?app=filehop&from=dashboard&v=dev');

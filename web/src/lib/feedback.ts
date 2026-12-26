@@ -36,3 +36,15 @@ export function feedbackUrl(hubUrl: string, path: string, version: string): stri
   if (v) q.set('v', v);
   return base + '/feedback?' + q.toString();
 }
+
+/** The family list of /api/v1/me: only entries with a known slug shape and an http(s) address are kept. */
+export function parseFamily(v: unknown): { slug: string; url: string }[] {
+  if (!Array.isArray(v)) return [];
+  const out: { slug: string; url: string }[] = [];
+  for (const f of v) {
+    const slug = typeof f?.slug === 'string' ? f.slug : '';
+    const url = typeof f?.url === 'string' ? f.url : '';
+    if (/^[a-z0-9-]{1,32}$/.test(slug) && /^https?:\/\/[^\s"'<>]+$/.test(url)) out.push({ slug, url: url.replace(/\/+$/, '') });
+  }
+  return out;
+}
