@@ -226,6 +226,26 @@ test('the page-range parser refuses junk instead of returning nothing', () => {
   assert.throws(() => pages.parsePages('0', 6), /bad_page_selection/);
 });
 
+/* "Convert all to…" for a list of several kinds: each format maps to the action that gives it for each kind,
+   only formats a waiting file can become are offered, and a file in a merge or already done is left alone. */
+test('Convert all to… offers the formats the waiting files can become, with how many', () => {
+  const j = (category, ext, status = 'queued', action = 'none') => ({ det: { category, ext }, status, action });
+  const jobs = [j('image', 'png'), j('image', 'jpg'), j('pdf', 'pdf'), j('data', 'json'), j('text', 'md'),
+    j('image', 'gif', 'done', 'image:webp'), j('pdf', 'pdf', 'queued', 'pdf:merge'), j('image', 'bmp', 'running', 'image:png')];
+  const got = Object.fromEntries(actions.allToChoices(jobs).map(c => [c.format, [c.label, c.count]]));
+  assert.deepEqual(got.png, ['image:png', 2], 'the JPEG and the free PDF (as pages) can become PNG; the PNG cannot');
+  assert.deepEqual(got.jpeg, ['image:jpeg', 3], 'two images and the free PDF');
+  assert.deepEqual(got.csv, ['data:csv', 1]);
+  assert.deepEqual(got.html, ['text:html', 1]);
+  assert.equal(got.json, undefined, 'a JSON file is not offered JSON');
+  assert.equal(got.md, undefined, 'a Markdown file is not offered Markdown');
+  assert.equal(actions.allToAction(j('pdf', 'pdf'), 'png'), 'pdf:png');
+  assert.equal(actions.allToAction(j('image', 'png'), 'png'), undefined);
+  assert.equal(actions.allToAction(j('data', 'csv'), 'png'), undefined);
+  assert.equal(actions.allToEligible(j('pdf', 'pdf', 'queued', 'pdf:merge')), false, 'a PDF in the merge keeps its place');
+  assert.equal(actions.allToEligible(j('image', 'png', 'error', 'image:webp')), true, 'a failed file can be changed');
+});
+
 test('looksLikePages filters obvious junk before it reaches the parser', () => {
   assert.equal(pages.looksLikePages('1-3,7'), true);
   assert.equal(pages.looksLikePages(' 2 '), true);

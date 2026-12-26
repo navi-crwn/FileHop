@@ -378,6 +378,9 @@ main { flex: 1; width: 100%; }
 .queue-head h2 { font-size: 15px; font-weight: 700; letter-spacing: 0; display: flex; align-items: center; gap: 8px; }
 .queue-head .count { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font: 600 11px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); border-radius: 999px; border: 1px solid var(--line-2); }
 .queue-head .spacer { flex: 1; }
+/* "Convert all to…" for a list of several kinds: the family select, as wide as its words */
+.queue-head .all-to { display: inline-flex; }
+.queue-head .all-to .select { width: auto; max-width: 260px; }
 .queue-empty {
   padding: 44px 20px;
   text-align: center;

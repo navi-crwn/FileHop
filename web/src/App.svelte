@@ -10,7 +10,7 @@
   import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
-  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget } from './lib/core/actions';
+  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
   import { download, safeFileName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
@@ -133,6 +133,13 @@
   const doneCount = $derived.by(() => { void version; return queue.jobs.filter(j => j.status === 'done').length; });
   const totalCount = $derived.by(() => { void version; return queue.jobs.length; });
   const running = $derived.by(() => { void version; return queue.jobs.some(j => j.status === 'running'); });
+  /* "Convert all to…": offered when the files still to convert are of two kinds or more (one kind has its group's chips) */
+  const allTo = $derived.by(() => {
+    void version;
+    const open = queue.jobs.filter(allToEligible);
+    return new Set(open.map(j => j.det.category)).size > 1 ? allToChoices(queue.jobs) : [];
+  });
+  const allToTotal = $derived.by(() => { void version; return queue.jobs.filter(allToEligible).length; });
 
   /* ------------------------------------------------------- language + theme */
 
@@ -440,6 +447,27 @@
     bump();
   }
 
+  /** "Convert all to…": every file that can become the format gets it; the others keep their own choice. */
+  function applyAllTo(sel: HTMLSelectElement) {
+    const format = sel.value;
+    sel.value = '';
+    const choice = allTo.find(c => c.format === format);
+    if (!choice) return;
+    let changed = 0;
+    const open = queue.jobs.filter(allToEligible);
+    for (const j of open) {
+      const id = allToAction(j, format);
+      if (!id) continue;
+      if (j.action !== id) queue.setAction(j, id);
+      changed++;
+    }
+    bump();
+    const def = actionDef(choice.label);
+    const name = def ? actionLabel(def) : format.toUpperCase();
+    const kept = open.length - changed;
+    showToast(kept > 0 ? i18n.t('queue.all_to_some', { format: name, n: changed, kept }) : i18n.t('queue.all_to_done', { format: name, n: changed }));
+  }
+
   async function runOne(job: Job) {
     await queue.runOne(job);
     bump();
@@ -708,6 +736,17 @@
           </h2>
           <span class="spacer"></span>
           {#if totalCount > 0}
+            {#if allTo.length}
+              <label class="all-to">
+                <select class="select" data-all-to aria-label={i18n.t('queue.all_to')} onchange={(e) => applyAllTo(e.currentTarget)} disabled={running}>
+                  <option value="">{i18n.t('queue.all_to')}</option>
+                  {#each allTo as c (c.format)}
+                    {@const d = actionDef(c.label)}
+                    <option value={c.format}>{d ? actionLabel(d) : c.format} · {i18n.t('queue.all_to_count', { n: c.count, total: allToTotal })}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
             <button class="tbtn secondary" type="button" onclick={runAll} disabled={running || !runnable}>
               <Icon name="play" size={16} />{i18n.t('queue.run_all')}
             </button>
