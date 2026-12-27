@@ -138,7 +138,7 @@ Semua yang dibutuhkan FileHop ada di repositori publik: tanpa repositori privat,
 | [Imperium](https://github.com/navi-crwn/Imperium) | Opsional | Panel admin untuk seluruh keluarga; butuh hub |
 | Font dan ubin keluarga | Tidak perlu dipasang: dimuat dari `hel.ink/hop-assets` | Tanpa hel.ink: font sistem, tanpa ubin melayang |
 
-- **Urutan pemasangan**: FileHop sendiri dengan `./install.sh`. Untuk masuk dengan HOP ID, pasang [hub](https://github.com/navi-crwn/HEL.ink) dulu: `./install.sh --hub new` memasangnya di sebelahnya.
+- **Urutan pemasangan**: `./install.sh` menanyakan apakah FileHop bergabung ke hub HOP yang sudah berjalan (`--hub existing`) atau memasang [hub](https://github.com/navi-crwn/HEL.ink) bersama FileHop (`--hub new`). Memasang FileHop saja tanpa hub tidak ditawarkan lagi.
 - **Pengaturan minimum**: `FILEHOP_BASE_URL`; dengan hub: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`.
 - **Sendiri atau dalam keluarga**: FileHop berjalan sendiri tanpa akun sama sekali, dan itu sudah konverter yang lengkap. Dengan hub, orang bisa masuk dengan HOP ID.
 - **Tanpa Imperium**: tidak ada yang hilang: FileHop tidak menyimpan berkas, dan Imperium hanya menampilkan kesehatan serta angkanya.
