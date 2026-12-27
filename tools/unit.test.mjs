@@ -1317,6 +1317,17 @@ test('a failed card never shows a raw error code: every code maps to a sentence 
   }
 });
 
+test('a converter that runs out of memory says so instead of "could not convert"', () => {
+  // a 12000 x 12000 picture to JPEG XL stops inside the WebAssembly encoder with "unreachable"
+  for (const msg of ['unreachable', 'RuntimeError: unreachable', 'Out of memory', 'Array buffer allocation failed',
+    'RangeError: WebAssembly.Memory(): could not allocate memory', 'memory access out of bounds']) {
+    const info = errors.errorInfo(msg, 'image');
+    assert.equal(info.key, 'err.out_of_memory', msg);
+    assert.equal(info.detail, msg, 'the original text stays under technical details');
+  }
+  assert.equal(errors.errorInfo('something odd happened', 'image').key, 'err.generic');
+});
+
 test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {
   assert.equal(errors.errorInfo('Invalid PDF structure.', 'pdf').key, 'err.pdf_damaged');
   assert.equal(errors.errorInfo('Input document to `PDFDocument.load` is encrypted.', 'pdf').key, 'err.pdf_encrypted');

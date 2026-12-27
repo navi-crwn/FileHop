@@ -32,6 +32,8 @@ export const ERROR_KEYS = [
 // Excel workbooks (.xlsx, .xlsm) are read now; these Office files are not yet
 const OFFICE = /\.(docx|pptx|odt|ods|odp)$/i;
 
+const MEMORY = /\bunreachable\b|out of memory|allocation failed|could not allocate|memory access out of bounds/i;
+
 export interface ErrorInfo {
   /** dictionary key of the sentence to show */
   key: string;
@@ -50,6 +52,9 @@ export function errorInfo(error: string | undefined, category: string, fileName 
     return { key: 'err.office_unsupported', detail: '' };
   }
   if ((KNOWN_ERRORS as readonly string[]).includes(head)) return { key: `err.${head}`, detail: '' };
+  // An encoder that runs out of memory (a WebAssembly one stops with "unreachable") says so,
+  // with the original text kept as the detail.
+  if (MEMORY.test(error)) return { key: 'err.out_of_memory', detail: error };
   if (head in ALIASES) return { key: ALIASES[head], detail: '' };
   if (category === 'pdf') {
     if (/encrypt|password/i.test(error)) return { key: 'err.pdf_encrypted', detail: error };

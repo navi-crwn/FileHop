@@ -132,6 +132,13 @@ async function runEngine(d) {
     try {
       await d.waitFor(`!!document.querySelector('article.card')`);
       const picked = await d.eval(`(() => {
+        // merging is its own button above the PDF cards, not a chip on one card
+        if (${JSON.stringify(c.target)} === 'Merge') {
+          const start = document.querySelector('[data-merge-start]');
+          if (!start) return 'not offered (no merge button)';
+          start.click();
+          return 'merge';
+        }
         const card = document.querySelector('article.card');
         const chips = [...card.querySelectorAll('.targets button')];
         const chip = chips.find(b => b.textContent.trim() === ${JSON.stringify(c.target)});
@@ -139,9 +146,10 @@ async function runEngine(d) {
         chip.click();
         return 'ok';
       })()`);
-      if (picked !== 'ok') throw new Error('target ' + picked);
+      if (picked !== 'ok' && picked !== 'merge') throw new Error('target ' + picked);
       await d.eval(`new Promise(r => setTimeout(r, 50))`);
-      await d.eval(`[...document.querySelector('article.card').querySelectorAll('button')].find(b => b.textContent.trim() === 'Convert').click()`);
+      if (picked === 'merge') await d.eval(`document.querySelector('[data-merge-run]').click()`);
+      else await d.eval(`[...document.querySelector('article.card').querySelectorAll('button')].find(b => b.textContent.trim() === 'Convert').click()`);
       await d.waitFor(`/\\b(done|error)\\b/.test(document.querySelector('article.card').className)`, 60000);
       const state = await d.eval(`(() => { const card = document.querySelector('article.card');
         return { cls: card.className, err: card.querySelector('.err')?.textContent.trim() ?? '', hash: card.querySelector('code.hash')?.textContent.trim() ?? '' }; })()`);
@@ -198,6 +206,17 @@ async function poll(page, src, timeout = 15000) {
   throw new Error('timed out waiting for ' + src.slice(0, 80));
 }
 
+// The list survives a reload ("Keep my list after a reload" is on by default), so every case
+// starts by removing the cards the earlier cases left; otherwise the first card is an old file.
+const EMPTY_LIST = `(async () => {
+  for (let i = 0; i < 500; i++) {
+    const rm = document.querySelector('article.card [data-rm]');
+    if (!rm) return;
+    rm.click();
+    await new Promise(r => setTimeout(r, 30));
+  }
+})()`;
+
 function playwrightDriver(pw, name) {
   return async () => {
     const browser = await pw[name].launch();
@@ -210,7 +229,7 @@ function playwrightDriver(pw, name) {
     await page.addInitScript(INIT);
     return {
       name, version: browser.version(), errors, external,
-      fresh: async () => { await page.goto(base); await page.waitForSelector('input.filepicker', { state: 'attached' }); },
+      fresh: async () => { await page.goto(base); await page.waitForSelector('input.filepicker', { state: 'attached' }); await page.evaluate(EMPTY_LIST); },
       upload: files => page.setInputFiles('input.filepicker', files),
       eval: src => page.evaluate(src),
       waitFor: (src, timeout) => poll(page, src, timeout),
@@ -231,7 +250,7 @@ function puppeteerFirefoxDriver(pp) {
     await page.evaluateOnNewDocument(INIT);
     return {
       name: 'firefox', version: await browser.version(), errors, external,
-      fresh: async () => { await page.goto(base); await page.waitForSelector('input.filepicker'); },
+      fresh: async () => { await page.goto(base); await page.waitForSelector('input.filepicker'); await page.evaluate(EMPTY_LIST); },
       upload: async files => (await page.$('input.filepicker')).uploadFile(...files),
       eval: src => page.evaluate(src),
       waitFor: (src, timeout) => poll(page, src, timeout),
