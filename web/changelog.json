@@ -122,6 +122,11 @@
         },
         {
           "type": "fixed",
+          "where": "Cards, very large pictures",
+          "text": "Converting a very large picture (for example 12000 × 12000 pixels to JPEG XL) could fail with \"FileHop could not convert this file\" and the word \"unreachable\" under technical details. When the converter runs out of memory, the card now says the device ran out of memory and suggests a smaller image or closing other tabs. The original text is still under technical details."
+        },
+        {
+          "type": "fixed",
           "where": "Cards, damaged PDFs and Office files",
           "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card says Office documents are not supported yet and suggests saving the sheet as CSV. Reason: the old messages blamed the wrong thing."
         },
