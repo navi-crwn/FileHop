@@ -138,7 +138,7 @@ FileHop 所需的一切都在公开仓库中：不需要私有仓库、令牌或
 | [Imperium](https://github.com/navi-crwn/Imperium) | 可选 | 整个家族的管理面板；需要中心 |
 | 家族字体与浮动图块 | 无需安装：从 `hel.ink/hop-assets` 加载 | 无法访问 hel.ink 时：使用系统字体，没有浮动图块 |
 
-- **安装顺序**：用 `./install.sh` 单独安装 FileHop。如需 HOP ID 登录，先装[中心](https://github.com/navi-crwn/HEL.ink)：`./install.sh --hub new` 会在旁边装一个。
+- **安装顺序**：`./install.sh` 会询问 FileHop 是加入你已在运行的 HOP 中心（`--hub existing`），还是和 FileHop 一起安装[中心](https://github.com/navi-crwn/HEL.ink)（`--hub new`）。不再提供单独安装 FileHop 的选项。
 - **最少设置**：`FILEHOP_BASE_URL`; 连接中心时: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`。
 - **单独运行或加入家族**：FileHop 可完全不带账户单独运行，本身就是完整的转换器。连接中心后，用户可以用 HOP ID 登录。
 - **没有 Imperium 时**：没有任何缺失：FileHop 不存储文件，Imperium 只显示它的健康状态和数字。
