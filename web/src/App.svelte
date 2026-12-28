@@ -229,17 +229,18 @@
     if (e.key === 'filehop-prefs') loadPrefs();
   }
 
-  /* The kept list (persist.ts): this tab's own is put back on load and written again (debounced) on every change;
+  /* The kept list (persist.ts): this tab's own is put back on load and written again within 300 ms of every change;
      it goes when the list is empty or the setting is off. Nothing is written before the old list is read, and
      /send, which shows no list, never writes one: it would replace the kept list with an empty one. */
   let saveTimer: number | undefined;
   let kept = true; // false: a reload would lose this list (setting off, over the size limit, no storage)
   $effect(() => {
     void version;
-    const keep = keepQueue;
-    if (restoring || sendPage) return;
-    clearTimeout(saveTimer);
+    void keepQueue;
+    if (restoring || sendPage || saveTimer) return; // one that is waiting takes this change along: progress never puts it off
     saveTimer = window.setTimeout(async () => {
+      saveTimer = undefined;
+      const keep = keepQueue;
       const list = keep ? snapshotJobs(queue.jobs) : [];
       kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
     }, 300);
@@ -305,10 +306,10 @@
 
   /* --------------------------------------------------------------- helpers */
 
-  function showToast(msg: string) {
+  function showToast(msg: string, ms = 2200) {
     toast = msg;
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => (toast = ''), 2200);
+    toastTimer = window.setTimeout(() => (toast = ''), ms);
   }
 
   /* ------------------------------------------------------------- add files */
@@ -316,14 +317,17 @@
   async function addFiles(files: File[]) {
     if (!files.length) return;
     const wasEmpty = queue.jobs.length === 0;
-    const added = await queue.add(files);
+    let unreadable = 0;
+    const added = await queue.add(files, n => (unreadable = n));
     bump();
     // on the home page the queue appears under the hero: bring it into view the first time
     if (wasEmpty && added.length && !dash && !sendPage) {
       await tick();
       document.getElementById('convert')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
-    if (!added.length) {
+    if (added.length + unreadable === files.length && unreadable) {
+      showToast(i18n.t('toast.unreadable', { n: unreadable }), 6000);
+    } else if (!added.length) {
       showToast(i18n.t('toast.limit', { added: 0, total: files.length }));
     } else if (added.length < files.length) {
       // the 50-file cap is a product rule, not a browser limit: say it plainly
@@ -411,7 +415,7 @@
     if (files.length) {
       // the ring item took the drop: add the files and set the chosen target
       void (async () => {
-        const added = await queue.add(files);
+        const added = await queue.add(files, n => showToast(i18n.t('toast.unreadable', { n }), 6000));
         for (const j of added) {
           queue.setAction(j, id);
         }
@@ -524,7 +528,13 @@
       used.add(name);
       tree[name] = new Uint8Array(await j.result!.blob.arrayBuffer());
     }
-    const zipped = zipSync(tree, { level: 6 });
+    let zipped: Uint8Array;
+    try {
+      zipped = zipSync(tree, { level: 6 });
+    } catch { // no room for one big archive: each file can still be saved on its own
+      showToast(i18n.t('toast.zip_failed'), 6000);
+      return;
+    }
     for (const j of done) j.downloaded = true;
     download(new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }), `filehop-${stamp()}.zip`);
   }

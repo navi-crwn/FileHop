@@ -1479,3 +1479,42 @@ test('the list survives a reload: files and targets come back, results do not, b
   assert.deepEqual(persist.snapshotJobs(huge), [], 'too big to keep');
   void p1; void p2;
 });
+
+/* ---- cut half-way: files that cannot be read, two drops at once ---- */
+
+test('a folder or a vanished file among the dropped ones is left out, the rest still comes in', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const gone = { name: 'folder', size: 4096, slice: () => ({ arrayBuffer: async () => { throw new DOMException('gone', 'NotFoundError'); } }) };
+  let bad = 0;
+  const added = await q.add([pdfFile('a.pdf'), gone, pdfFile('b.pdf')], n => { bad = n; });
+  assert.deepEqual(added.map(j => j.name), ['a.pdf', 'b.pdf']);
+  assert.equal(bad, 1);
+});
+
+test('two drops at the same moment together stay within the limit', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const many = (p) => Array.from({ length: 30 }, (_, i) => pdfFile(`${p}${i}.pdf`));
+  const [a, b] = await Promise.all([q.add(many('a')), q.add(many('b'))]);
+  assert.equal(q.jobs.length, 50);
+  assert.equal(a.length + b.length, 50);
+});
+
+test('the same file twice is two cards that convert apart', async () => {
+  const { pool, q, jobs } = await queueWith(['a.pdf', 'a.pdf']);
+  assert.notEqual(jobs[0].id, jobs[1].id);
+  q.setAction(jobs[0], 'hash:md5');
+  q.setAction(jobs[1], 'hash:md5');
+  const all = q.runAll();
+  q.cancel(jobs[0]);
+  pool.calls[1].resolve({ blob: new Blob(['x']), name: 'a.md5.txt', size: 1, saving: 0 });
+  await all;
+  assert.deepEqual(jobs.map(j => j.status), ['canceled', 'done']);
+});
+
+test('a part of the app that did not load is not called a damaged file', () => {
+  for (const e of ['engine_missing:/assets/x.wasm', 'Failed to fetch dynamically imported module: https://x/assets/pdf-1.js',
+    'error loading dynamically imported module: https://x/a.js', 'Importing a module script failed.']) {
+    assert.equal(errors.errorInfo(e, 'pdf', 'a.pdf').key, 'err.engine_missing', e);
+  }
+  assert.equal(errors.errorInfo('file_unreadable', 'pdf', 'a.pdf').key, 'err.file_unreadable');
+});

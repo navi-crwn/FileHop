@@ -68,12 +68,16 @@ export class Queue {
     return this.jobs.filter(j => j.status === 'done').length;
   }
 
-  async add(files: File[]): Promise<Job[]> {
-    const room = Math.max(0, this.maxBatch - this.jobs.length);
-    const accepted = files.slice(0, room);
+  /** Add files up to the limit. `unreadable` counts the ones the browser cannot read (a dropped folder,
+      a file that is gone): they are left out, the rest still comes in. */
+  async add(files: File[], unreadable?: (n: number) => void): Promise<Job[]> {
     const added: Job[] = [];
-    for (const file of accepted) {
-      const det = await detectFile(file);
+    let bad = 0;
+    for (const file of files) {
+      if (this.jobs.length >= this.maxBatch) break;
+      let det;
+      try { det = await detectFile(file); } catch { bad++; continue; }
+      if (this.jobs.length >= this.maxBatch) break; // another drop filled the list meanwhile
       const action = defaultActionFor(det.category, det.ext);
       const job = $state<Job>({
         id: `job-${++seq}-${Date.now().toString(36)}`,
@@ -89,6 +93,7 @@ export class Queue {
       this.jobs.push(job);
       added.push(job);
     }
+    if (bad) unreadable?.(bad);
     this.deps.onChange();
     return added;
   }

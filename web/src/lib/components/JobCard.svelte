@@ -130,10 +130,11 @@
     if (!wantThumbs || untrack(() => thumbs || thumbsFailed)) return;
     const ctl = new AbortController();
     let got: ThumbSet | null = null;
-    pdfThumbs(job.file, ctl.signal, (set) => { thumbs = set; })
+    pdfThumbs(job.file, ctl.signal, (set) => { if (!ctl.signal.aborted) thumbs = set; })
       .then((set) => { got = set; if (!ctl.signal.aborted) thumbs = set; })
       .catch(() => { if (!ctl.signal.aborted) thumbsFailed = true; });
-    return () => { ctl.abort(); if (got) dropThumbs(got); };
+    // the addresses stop working here, so the pictures go too: coming back to Pick pages draws them again
+    return () => { ctl.abort(); if (got) dropThumbs(got); thumbs = null; };
   });
   const picked = $derived(thumbs ? pickedPages(String(job.opts.pages ?? ''), thumbs.total) : new Set<number>());
   function togglePage(i: number) {
