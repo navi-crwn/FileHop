@@ -3,8 +3,10 @@ package app
 import (
 	"crypto/hmac"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -313,18 +315,47 @@ func (a *App) endSession(w http.ResponseWriter, r *http.Request) {
 }
 
 // ssoLogout is this app's step in the hub's chained logout: end the session
-// here, then go on to ?next=, but only to an https address on the hub's own
-// domain (hub.hel.ink -> hel.ink and its subdomains), or to http on localhost
-// when the hub itself runs there (local testing).
+// here, then go on to ?next=, but only when it is one of the family (mayFollow).
 func (a *App) ssoLogout(w http.ResponseWriter, r *http.Request) {
 	a.endSession(w, r)
 	next := "/"
-	if n := r.URL.Query().Get("next"); familyURL(n, a.cfg.SSOURL) {
+	if n := r.URL.Query().Get("next"); a.mayFollow(n) {
 		next = n
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
+// mayFollow reports whether next is a page of the hub, of an app the hub lists or of FileHop itself. The hub's
+// home may be one step above it (hub.hel.ink and hel.ink). Anybody can write this address, so sharing a domain
+// is not enough: under example.co.uk the last two labels belong to everybody.
+func (a *App) mayFollow(next string) bool {
+	o := origin(next)
+	if o == "" || !a.cfg.SSOEnabled() {
+		return false
+	}
+	hub := origin(a.cfg.SSOURL)
+	if o == hub || o == origin(a.cfg.BaseURL) {
+		return true
+	}
+	scheme, host, _ := strings.Cut(hub, "://")
+	if _, above, _ := strings.Cut(host, "."); strings.Contains(above, ".") && net.ParseIP(strings.Split(host, ":")[0]) == nil && o == scheme+"://"+above {
+		return true
+	}
+	return slices.ContainsFunc(a.hubAppsNow(), func(h hubApp) bool { return origin(h.URL) == o })
+}
+
+// origin is scheme://host:port of a web address, without the port when it is the usual one; "" for anything else.
+func origin(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	usual := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), usual)
+}
+
+// familyURL reports whether u is on the domain of the hub sso. Only for links the hub itself hands out
+// (announcements); an address that a visitor can write goes through mayFollow.
 func familyURL(u, sso string) bool {
 	if u == "" || sso == "" {
 		return false
