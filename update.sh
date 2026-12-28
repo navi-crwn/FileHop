@@ -172,8 +172,22 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "$FORCE" = 0 ]; 
 fi
 confirm "Update now? (a copy of the database is saved first)" y || { say "Nothing was changed."; exit 0; }
 
-DBF="$(get_env .env FILEHOP_DB)"; [ -n "$DBF" ] || DBF="$(get_env .env FILEHOP_DATA)/filehop.db"
-case "$DBF" in /data/*) MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)"; DBF="${MNT:-/data}/${DBF#/data/}" ;; esac
+# Where the database of the install in folder $1 is on this computer. In docker the .env has the path inside the
+# container, and the file is in the folder that compose.local.yml mounts there. Without that file /data/... is kept as
+# it stands: it may be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" FILEHOP_DB)" || FOUND_DB=""
+  if [ -z "$FOUND_DB" ]; then if [ -f "$1/compose.local.yml" ]; then FOUND_DB=/data/filehop.db; else FOUND_DB=filehop.db; fi; fi   # the server's own defaults
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | head -1)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+# Only a folder that can be looked into, and that is surely the right one, can show that there is no database yet.
+no_db_yet() { [ "$DB_UNSURE" = 0 ] && [ -d "$(dirname "$1")" ] && [ -x "$(dirname "$1")" ]; }
+find_db "$SELF_DIR"; DBF="$FOUND_DB"
 no_backup() {
   # $1 = what is missing. Without a copy only a person at the keyboard may say "go on".
   warn "$1"
@@ -198,7 +212,8 @@ backup_sqlite() {
 if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
 elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
 elif [ -f "$DBF" ]; then backup_sqlite "$DBF"
-elif [ -d "$(dirname "$DBF")" ] && [ -x "$(dirname "$DBF")" ]; then warn "There is no database at $DBF yet, so there is nothing to copy."
+elif no_db_yet "$DBF"; then warn "There is no database at $DBF yet, so there is nothing to copy."
+elif [ "$DB_UNSURE" = 1 ]; then no_backup "The .env says the database is $DBF, but it is not there. If that is a path inside a container, compose.local.yml does not say which folder it is on this computer."
 else no_backup "The database at $DBF cannot be reached from here (another user's folder?)."
 fi
 

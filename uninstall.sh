@@ -171,7 +171,7 @@ cd "$SELF_DIR"
 hdr "Uninstalling FileHop from $SELF_DIR"
 DATADIR="$(get_env .env FILEHOP_DATA 2>/dev/null || true)"; DBF="$(get_env .env FILEHOP_DB 2>/dev/null || true)"
 [ -n "$DATADIR" ] || DATADIR="$(dirname "${DBF:-$SELF_DIR/data/x}")"
-case "$DATADIR" in /data) DATADIR="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)" ;; esac
+case "$DATADIR" in /data) DATADIR="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)" || DATADIR="" ;; esac
 say "  Will remove:     bin/  start.sh  compose.local.yml  deploy/generated/  (and stop the docker container, if there is one)"
 if [ "$PURGE" = 1 ]; then
   say "  ${R}Will also delete your data:${Z}  .env  backups/  ${DATADIR:-(data folder not found)}"

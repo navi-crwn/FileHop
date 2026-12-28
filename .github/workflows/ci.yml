@@ -42,6 +42,16 @@ jobs:
       - run: go build -trimpath -o filehop ./cmd/filehop && ./filehop -version
       - name: Test the commit message check
         run: bash tests/test_check_commit_messages.sh && bash tests/test_update_backup.sh
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t filehop .
+      - name: It starts and can write its database
+        run: |
+          docker run -d --name filehop -p 127.0.0.1:8080:8080 filehop
+          for i in $(seq 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          docker logs filehop; exit 1
   commit-messages:
     # Only the commits of the pull request, never the older history.
     if: github.event_name == 'pull_request'
