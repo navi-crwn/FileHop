@@ -41,7 +41,7 @@ jobs:
       - run: go test -race ./...
       - run: go build -trimpath -o filehop ./cmd/filehop && ./filehop -version
       - name: Test the commit message check
-        run: bash tests/test_check_commit_messages.sh && bash tests/test_update_backup.sh
+        run: bash tests/test_check_commit_messages.sh && bash tests/test_update_backup.sh && bash tests/test_install.sh
   docker:
     runs-on: ubuntu-latest
     steps:
