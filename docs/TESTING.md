@@ -12,6 +12,7 @@ npm run matrix -- http://localhost:8095   # 36 conversions in Chromium, WebKit a
 node tools/tabs-e2e.mjs http://localhost:8095   # the kept list with several tabs (needs playwright-core, see the file)
 node tools/queue-e2e.mjs http://localhost:8095  # stop, reload, crash, missing file or engine during a conversion
 node tools/home-e2e.mjs http://localhost:8095   # no box on the home page cuts its text: 9 languages, 3 widths, with and without reduced motion
+node tools/signout-e2e.mjs http://localhost:8095  # nothing of an account stays after signing out: Back, other tabs, the kept list (needs tools/hubstub, see the file)
 node tools/a11y-e2e.mjs http://localhost:8095   # contrast of text and of the keyboard focus on every page and in every look; Settings and Licenses keep the Tab key
 ```
 

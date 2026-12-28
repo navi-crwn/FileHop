@@ -204,6 +204,7 @@
   "account.signed_in_as": "Angemeldet als",
   "account.hop_id": "HOP-ID-Konto",
   "account.sign_out": "Abmelden",
+  "account.signed_out": "Du bist abgemeldet. Ergebnisse, die du noch nicht heruntergeladen hast, bleiben in diesem Tab, bis du ihn schließt.",
   "account.sign_in": "Anmelden",
   "auth.err_expired": "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es erneut.",
   "auth.err_invalid": "Dieser Anmeldelink ist nicht mehr gültig. Bitte versuche es erneut.",
@@ -398,6 +399,6 @@
   "job.entries": "Einträge darin: {n}",
   "toast.restored": "Deine Liste von vor dem Neuladen ist wieder da. Dateien: {n}. Wandle sie erneut um, um die Ergebnisse zu erhalten.",
   "settings.keep": "Meine Liste beim Neuladen behalten",
-  "settings.keep_hint": "Die Dateien bleiben nur in diesem Browser, nie auf einem Server, bis du die Liste leerst. Jeder Tab hat seine eigene Liste. Die Liste eines geschlossenen Tabs erscheint im nächsten FileHop-Tab wieder, den du öffnest, bis zu 7 Tage lang.",
+  "settings.keep_hint": "Die Dateien bleiben nur in diesem Browser, nie auf einem Server, bis du die Liste leerst. Jeder Tab hat seine eigene Liste. Die Liste eines geschlossenen Tabs erscheint im nächsten FileHop-Tab wieder, den du öffnest, bis zu 7 Tage lang. Dateien, die du angemeldet hinzufügst, werden auch beim Abmelden entfernt.",
   "privacy.kept": "Wenn du die Seite neu lädst, bleiben die hinzugefügten Dateien in diesem Browser (nicht auf einem Server), damit die Liste zurückkommt. Leeren der Liste entfernt sie; in den Einstellungen kannst du das abschalten."
 }

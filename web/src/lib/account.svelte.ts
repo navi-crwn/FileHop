@@ -42,11 +42,17 @@ export const account: Account = $state({
   family: []
 });
 
-export async function loadAccount(): Promise<void> {
+/** What the server said: a member, a guest, or nothing that settles it (no answer, or a session the hub cannot vouch
+    for just now, `stale`). Only "guest" means signed out. */
+export type Who = 'member' | 'guest' | 'unknown';
+
+/** `again`: asked before on this page. An answer that settles nothing then leaves everything as it is. */
+export async function loadAccount(again = false): Promise<Who> {
   try {
     const res = await fetch('/api/v1/me', { headers: { accept: 'application/json' }, credentials: 'same-origin' });
-    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return;
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/json')) return 'unknown';
     const me = await res.json();
+    if (again && me.stale === true) return 'unknown';
     account.sso = me.sso === true;
     account.signedIn = me.signed_in === true;
     account.stale = me.stale === true;
@@ -59,8 +65,9 @@ export async function loadAccount(): Promise<void> {
     account.family = parseFamily(me.family);
     const px = me.pixelhop;
     account.pixelhop = account.signedIn && px && typeof px.url === 'string' && typeof px.max === 'number' ? { url: px.url, max: px.max } : null;
+    return account.signedIn ? 'member' : account.sso && !account.stale ? 'guest' : 'unknown';
   } catch {
-    /* offline or no server: stay a guest */
+    return 'unknown'; // offline or no server: the page works as for a guest
   } finally {
     account.ready = true;
   }

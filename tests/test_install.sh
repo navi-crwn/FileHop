@@ -64,6 +64,9 @@ for s in install update uninstall; do
   { echo 'set -eu; set -o pipefail'; sed -n '/^# set_env FILE/,/^get_env() /p' "$root/$s.sh"
     echo 'cd "$1"; A="$(get_env ./no-such-file KEY)"; set_env ./made KEY "a\\b\"c\$d"; set_env ./made KEY "a\\b\"c\$d"; B="$(get_env ./made OTHER)"; [ "$A$B" = "" ] && [ "$(get_env ./made KEY)" = "a\\b\"c\$d" ] && echo fine'; } >"$tmp/env.sh"
   rm -f "$tmp/made"; bash "$tmp/env.sh" "$tmp" >"$tmp/log" 2>&1
+  { sed '$d' "$tmp/env.sh"; echo 'cd "$1"; printf "%s\n" "# KEY=off goes without it" "KEY=true" >./made; set_env ./made KEY false; cat ./made'; } >"$tmp/env2.sh"
+  check "$s.sh writes the line in use, not a comment that starts with the same word" "$([ "$(bash "$tmp/env2.sh" "$tmp" 2>&1)" = "# KEY=off goes without it
+KEY=false" ] && echo 1 || echo 0)"
   check "$s.sh reads settings: no file, no key, and a value as it was written" "$(is grep -qx fine "$tmp/log")"
 done
 

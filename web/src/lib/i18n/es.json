@@ -204,6 +204,7 @@
   "account.signed_in_as": "Sesión iniciada como",
   "account.hop_id": "Cuenta HOP ID",
   "account.sign_out": "Cerrar sesión",
+  "account.signed_out": "Has cerrado sesión. Los resultados que no has descargado siguen en esta pestaña hasta que la cierres.",
   "account.sign_in": "Iniciar sesión",
   "auth.err_expired": "El inicio de sesión tardó demasiado o empezó en otro navegador. Inténtalo de nuevo.",
   "auth.err_invalid": "Este enlace de inicio de sesión ya no es válido. Inténtalo de nuevo.",
@@ -398,6 +399,6 @@
   "job.entries": "Elementos dentro: {n}",
   "toast.restored": "Tu lista de antes de recargar ha vuelto. Archivos: {n}. Conviértelos de nuevo para obtener los resultados.",
   "settings.keep": "Conservar mi lista al recargar",
-  "settings.keep_hint": "Los archivos se quedan solo en este navegador, nunca en un servidor, hasta que vacíes la lista. Cada pestaña tiene su propia lista. La lista de una pestaña cerrada vuelve en la siguiente pestaña de FileHop que abras, durante un máximo de 7 días.",
+  "settings.keep_hint": "Los archivos se quedan solo en este navegador, nunca en un servidor, hasta que vacíes la lista. Cada pestaña tiene su propia lista. La lista de una pestaña cerrada vuelve en la siguiente pestaña de FileHop que abras, durante un máximo de 7 días. Los archivos que añades con la sesión iniciada también se quitan al cerrarla.",
   "privacy.kept": "Si recargas la página, los archivos que añadiste se guardan en este navegador (no en un servidor) para que la lista vuelva. Vaciar la lista los borra; puedes desactivarlo en Ajustes."
 }

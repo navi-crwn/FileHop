@@ -20,6 +20,8 @@ export interface SavedJob {
   det: Detection;
   action: ActionId;
   opts: Record<string, number | string>;
+  /** added while signed in; gone from here once that account has signed out */
+  acct?: boolean;
 }
 
 /** Above this the list is not kept: a reload should not fill the disk with copies. */
@@ -32,7 +34,7 @@ export function snapshotJobs(jobs: Job[]): SavedJob[] {
   const out: SavedJob[] = [];
   for (const j of jobs) {
     total += j.size;
-    out.push({ name: j.name, file: j.file, det: { ...j.det }, action: j.action, opts: { ...j.opts } });
+    out.push({ name: j.name, file: j.file, det: { ...j.det }, action: j.action, opts: { ...j.opts }, ...(j.acct ? { acct: true } : {}) });
   }
   return total > KEEP_MAX_BYTES ? [] : out;
 }
@@ -211,7 +213,7 @@ let files = 0;
 function signature(jobs: SavedJob[]): string {
   return JSON.stringify(jobs.map(j => {
     if (!fileNo.has(j.file)) fileNo.set(j.file, ++files);
-    return [fileNo.get(j.file), j.name, j.action, j.opts];
+    return [fileNo.get(j.file), j.name, j.action, j.opts, j.acct === true];
   }));
 }
 
@@ -283,6 +285,28 @@ export function forgetLists(): Promise<void> {
     stored = '';
     if (typeof indexedDB === 'undefined') return;
     try { await tx('readwrite', s => { s.clear(); }); } catch { /* nothing was kept here */ }
+  });
+}
+
+/** Signed out: only what a guest added stays, in this tab's list and in those no open tab owns. A list of another
+    open tab is that tab's to clean: it asks who is signed in as well. */
+export function forgetAccountFiles(): Promise<void> {
+  return next(async () => {
+    if (typeof indexedDB === 'undefined') return;
+    try {
+      for (const { id } of await lists()) {
+        const free = id === mine ? () => {} : await own(id);
+        if (!free) continue;
+        const v = await read(id).catch(() => undefined);
+        const left = (v?.jobs ?? []).filter(j => !j?.acct);
+        if (v && left.length < v.jobs.length) {
+          if (left.length) await tx('readwrite', s => { s.put({ at: v.at, jobs: left } satisfies Kept, PREFIX + id); });
+          else await drop(id);
+          if (id === mine) stored = '';
+        }
+        free();
+      }
+    } catch { /* nothing was kept here */ }
   });
 }
 

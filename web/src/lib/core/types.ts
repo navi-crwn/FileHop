@@ -75,6 +75,8 @@ export interface Job {
   det: Detection;
   action: ActionId;
   opts: Record<string, number | string>;
+  /** added while signed in: it goes when that account signs out (undefined: added before the server had answered) */
+  acct?: boolean;
   /** typed for a protected PDF; only ever in this tab's memory, never in `opts` (those are kept after a reload) */
   password?: string;
   status: JobStatus;

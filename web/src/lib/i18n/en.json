@@ -204,6 +204,7 @@
   "account.signed_in_as": "Signed in as",
   "account.hop_id": "HOP ID account",
   "account.sign_out": "Sign out",
+  "account.signed_out": "You are signed out. Results you have not downloaded stay in this tab until you close it.",
   "account.sign_in": "Sign in",
   "auth.err_expired": "The sign-in took too long or started in another browser. Please try again.",
   "auth.err_invalid": "This sign-in link is not valid any more. Please try again.",
@@ -398,6 +399,6 @@
   "job.entries": "Items inside: {n}",
   "toast.restored": "Your list from before the reload is back. Files: {n}. Convert them again to get the results.",
   "settings.keep": "Keep my list after a reload",
-  "settings.keep_hint": "The files stay in this browser only, never on a server, until you clear the list. Each tab keeps its own list. The list of a closed tab comes back in the next FileHop tab you open, for up to 7 days.",
+  "settings.keep_hint": "The files stay in this browser only, never on a server, until you clear the list. Each tab keeps its own list. The list of a closed tab comes back in the next FileHop tab you open, for up to 7 days. Files you add while signed in are also removed when you sign out.",
   "privacy.kept": "If you reload the page, the files you added are kept in this browser (not on a server) so the list comes back. Clearing the list removes them; you can switch this off in Settings."
 }
