@@ -358,6 +358,8 @@
   "note.chars": "{n} 文字",
   "note.sheets": "シート {n} 枚",
   "note.files": "ファイル {n} 個",
+  "note.encoding": "{name} として読み込み",
+  "note.unreadable": "読み取れない文字（� と表示）: {n}",
   "licenses.lgpl": "HEIC を読む libheif は LGPL-3.0 です。ページの隣に置かれた別ファイルで、改変しておらず、差し替えられます。HEIC は読み取り専用で、書き出しはしません。",
   "err.yaml_parse": "このファイルは正しい YAML ではありません。インデントとコロンを確認してから、もう一度お試しください。",
   "err.generic": "FileHop はこのファイルを変換できませんでした。別の形式を試すか、このファイルが端末で開けるか確認してください。",

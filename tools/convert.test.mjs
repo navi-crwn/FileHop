@@ -18,7 +18,7 @@ const here = new URL('.', import.meta.url).pathname;
 const dir = mkdtempSync(join(here, '.convert-test-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
-for (const rel of ['raw', 'features', 'actions', 'detect', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/html', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
+for (const rel of ['raw', 'features', 'actions', 'detect', 'decode', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/html', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
   const src = readFileSync(join(here, '../web/src/lib/core', `${rel}.ts`), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   writeFileSync(join(dir, rel.replace('run/', '') + '.mjs'), js.replace(/from '\.\.?\/(\w+)'/g, "from './$1.mjs'"));
@@ -399,6 +399,50 @@ test('a UTF-16 text file is read as text', async () => {
   const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# Grüße\n', 'utf16le')]);
   assert.match((await convert(utf16, 'a.md', 'text:html')).text, /<h1>Grüße<\/h1>/);
   assert.equal((await convert(utf16, 'a.md', 'text:txt')).text, '# Grüße\n');
+});
+
+test('a text in an older encoding keeps its letters, and the card says how it was read', async () => {
+  const bytes = {
+    'windows-1252': s => Buffer.from([...s].map(c => ({ '€': 0x80, '“': 0x93, '”': 0x94, '’': 0x92, '–': 0x96 })[c] ?? c.charCodeAt(0))),
+    // the letters of an encoding, found by asking its decoder about every byte or pair of bytes
+    of(encoding, s) {
+      const map = new Map();
+      const one = new TextDecoder(encoding);
+      for (let a = 0; a < 256; a++) map.set(one.decode(Buffer.from([a])), [a]);
+      for (let a = 0x81; a < 0xff; a++) for (let b = 0x40; b < 0xff; b++) { const c = one.decode(Buffer.from([a, b])); if ([...c].length === 1 && !map.has(c)) map.set(c, [a, b]); }
+      return Buffer.from([...s].flatMap(c => map.get(c)));
+    }
+  };
+  const named = async (body, name, action = 'data:json') => { const { res, text: out } = await convert(body, name, action); return [out, res.note.find(n => n.key === 'note.encoding')?.vars.name]; };
+  const csv = 'Name;Straße;Betrag\nJörg Müller;Süßer Weg 3;5 €\nRenée;Rue Élysée;7\n';
+  let [out, name] = await named(bytes['windows-1252'](csv), 'kunden.csv');
+  assert.equal(name, 'Windows-1252');
+  assert.deepEqual(JSON.parse(out)[0], { Name: 'Jörg Müller', 'Straße': 'Süßer Weg 3', Betrag: '5 €' });
+  // English with nothing but curly quotes is not Japanese
+  [out, name] = await named(bytes['windows-1252']('He said “Hello” – it’s “fine” and “good”.'), 'a.txt', 'text:txt');
+  assert.deepEqual([out, name], ['He said “Hello” – it’s “fine” and “good”.', 'Windows-1252']);
+  for (const [encoding, shown, s] of [
+    ['windows-1251', 'Windows-1251', 'Имя,Город\nАнна,Омск\nПётр,Санкт-Петербург\n'],
+    ['koi8-r', 'KOI8-R', 'Имя,Город\nАнна,Омск\nПавел,Санкт-Петербург\n'],
+    ['ibm866', 'CP866', 'Имя,Город\nАнна,Омск\nПавел,Санкт-Петербург\n'],
+    ['shift_jis', 'Shift_JIS', '名前,都市\nさくら,東京\nタロウ,大阪\n'],
+    ['shift_jis', 'Shift_JIS', '氏名,住所\n山田太郎,東京都港区\n鈴木一郎,大阪市北区\n'],
+    ['gb18030', 'GB18030', '姓名,城市\n张伟,北京\n王芳,上海\n这是一个测试文件,广州\n']
+  ]) {
+    [out, name] = await named(bytes.of(encoding, s), 'a.csv', 'data:tsv');
+    assert.deepEqual([out, name], [s.replaceAll(',', '\t'), shown]);
+  }
+  // a page says itself what it is
+  const page = '<html><head><meta charset="windows-1251"></head><body><p>\xcf\xf0\xe8</p></body></html>';
+  [out, name] = await named(Buffer.from(page, 'latin1'), 'a.html', 'text:txt');
+  assert.deepEqual([out, name], ['При\n', 'Windows-1251']);
+  // UTF-8 stays UTF-8, with a word about a broken letter
+  assert.deepEqual((await convert('größe,ü\n1,2\n', 'a.csv', 'data:tsv')).res.note.length, 1);
+  const cut = await convert(Buffer.concat([Buffer.from('größer, süßer, über, Äpfel, schön '), Buffer.from([0xc3])]), 'a.txt', 'text:txt');
+  assert.match(cut.text, /^größer, süßer, über, Äpfel, schön \ufffd$/);
+  assert.deepEqual(cut.res.note[1], { key: 'note.unreadable', vars: { n: 1 } });
+  // a byte order mark is never part of the text
+  assert.equal((await convert('\ufeffa,b\n1,2\n', 'a.csv', 'data:tsv')).text, 'a\tb\n1\t2\n');
 });
 
 /* ---- archives, and packing any file ---- */

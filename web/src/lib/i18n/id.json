@@ -358,6 +358,8 @@
   "note.chars": "Karakter: {n}",
   "note.sheets": "Lembar: {n}",
   "note.files": "File: {n}",
+  "note.encoding": "Teks dibaca sebagai {name}",
+  "note.unreadable": "Karakter yang tidak terbaca, tampil sebagai �: {n}",
   "licenses.lgpl": "libheif, pembaca HEIC, berlisensi LGPL-3.0. Ia berupa file terpisah di samping halaman, tidak diubah, sehingga bisa diganti. HEIC hanya dibaca, tidak pernah ditulis.",
   "err.yaml_parse": "File ini bukan YAML yang valid. Periksa indentasi dan tanda titik dua, lalu coba lagi.",
   "err.generic": "FileHop tidak bisa mengonversi file ini. Coba format lain, atau pastikan file ini bisa dibuka di perangkatmu.",

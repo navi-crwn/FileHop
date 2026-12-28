@@ -19,12 +19,14 @@ function transpile(rel, out) {
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
     .replace(/from '\.\.?\/detect'/g, "from './detect.mjs'")
     .replace(/from '\.\.?\/zip'/g, "from './zip.mjs'")
+    .replace(/from '\.\.?\/decode'/g, "from './decode.mjs'")
     .replace(/from '\.\/raw'/g, "from './raw.mjs'");
   writeFileSync(join(dir, out), js);
 }
 transpile('raw.ts', 'raw.mjs');
 transpile('detect.ts', 'detect.mjs');
 transpile('zip.ts', 'zip.mjs');
+transpile('decode.ts', 'decode.mjs');
 transpile('run/data.ts', 'data.mjs');
 const data = await import(pathToFileURL(join(dir, 'data.mjs')).href);
 const detect = await import(pathToFileURL(join(dir, 'detect.mjs')).href);

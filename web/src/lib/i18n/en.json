@@ -358,6 +358,8 @@
   "note.chars": "Characters: {n}",
   "note.sheets": "Sheets: {n}",
   "note.files": "Files: {n}",
+  "note.encoding": "Text read as {name}",
+  "note.unreadable": "Unreadable characters, shown as �: {n}",
   "licenses.lgpl": "libheif, which reads HEIC, is LGPL-3.0. It is a separate file next to the page, unchanged, so it can be replaced. HEIC is only read, never written.",
   "err.yaml_parse": "That file is not valid YAML. Check the indentation and the colons, then try again.",
   "err.generic": "FileHop could not convert this file. Try another format, or check that the file opens on your device.",

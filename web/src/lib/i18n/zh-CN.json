@@ -358,6 +358,8 @@
   "note.chars": "{n} 个字符",
   "note.sheets": "{n} 个工作表",
   "note.files": "{n} 个文件",
+  "note.encoding": "按 {name} 读取文本",
+  "note.unreadable": "无法读取的字符（显示为 �）：{n}",
   "licenses.lgpl": "读取 HEIC 的 libheif 采用 LGPL-3.0。它是页面旁边独立且未修改的文件，因此可以替换。HEIC 只读取，从不写入。",
   "err.yaml_parse": "这个文件不是有效的 YAML。请检查缩进和冒号，然后再试一次。",
   "err.generic": "FileHop 无法转换这个文件。请换一种格式，或确认这个文件能在你的设备上打开。",
