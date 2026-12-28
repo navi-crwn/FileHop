@@ -377,6 +377,6 @@
   "job.entries": "{n} Einträge darin",
   "toast.restored": "Deine Liste ist wieder da: {n} Dateien von vor dem Neuladen. Wandle sie erneut um, um die Ergebnisse zu erhalten.",
   "settings.keep": "Meine Liste beim Neuladen behalten",
-  "settings.keep_hint": "Die Dateien bleiben nur in diesem Browser, nie auf einem Server, bis du die Liste leerst.",
+  "settings.keep_hint": "Die Dateien bleiben nur in diesem Browser, nie auf einem Server, bis du die Liste leerst. Jeder Tab hat seine eigene Liste. Die Liste eines geschlossenen Tabs erscheint im nächsten FileHop-Tab wieder, den du öffnest, bis zu 7 Tage lang.",
   "privacy.kept": "Wenn du die Seite neu lädst, bleiben die hinzugefügten Dateien in diesem Browser (nicht auf einem Server), damit die Liste zurückkommt. Leeren der Liste entfernt sie; in den Einstellungen kannst du das abschalten."
 }

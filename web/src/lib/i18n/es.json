@@ -377,6 +377,6 @@
   "job.entries": "{n} elementos dentro",
   "toast.restored": "Tu lista ha vuelto: {n} archivos de antes de recargar. Conviértelos de nuevo para obtener los resultados.",
   "settings.keep": "Conservar mi lista al recargar",
-  "settings.keep_hint": "Los archivos se quedan solo en este navegador, nunca en un servidor, hasta que vacíes la lista.",
+  "settings.keep_hint": "Los archivos se quedan solo en este navegador, nunca en un servidor, hasta que vacíes la lista. Cada pestaña tiene su propia lista. La lista de una pestaña cerrada vuelve en la siguiente pestaña de FileHop que abras, durante un máximo de 7 días.",
   "privacy.kept": "Si recargas la página, los archivos que añadiste se guardan en este navegador (no en un servidor) para que la lista vuelva. Vaciar la lista los borra; puedes desactivarlo en Ajustes."
 }

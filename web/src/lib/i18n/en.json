@@ -377,6 +377,6 @@
   "job.entries": "{n} items inside",
   "toast.restored": "Your list is back: {n} files from before the reload. Convert them again to get the results.",
   "settings.keep": "Keep my list after a reload",
-  "settings.keep_hint": "The files stay in this browser only, never on a server, until you clear the list.",
+  "settings.keep_hint": "The files stay in this browser only, never on a server, until you clear the list. Each tab keeps its own list. The list of a closed tab comes back in the next FileHop tab you open, for up to 7 days.",
   "privacy.kept": "If you reload the page, the files you added are kept in this browser (not on a server) so the list comes back. Clearing the list removes them; you can switch this off in Settings."
 }

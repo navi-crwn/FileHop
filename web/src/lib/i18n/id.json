@@ -377,6 +377,6 @@
   "job.entries": "Berisi {n} item",
   "toast.restored": "Daftar Anda kembali: {n} file dari sebelum dimuat ulang. Konversi lagi untuk mendapatkan hasilnya.",
   "settings.keep": "Simpan daftar saat halaman dimuat ulang",
-  "settings.keep_hint": "File hanya tersimpan di browser ini, tidak pernah di server, sampai Anda mengosongkan daftar.",
+  "settings.keep_hint": "File hanya tersimpan di browser ini, tidak pernah di server, sampai Anda mengosongkan daftar. Setiap tab punya daftar sendiri. Daftar dari tab yang ditutup muncul lagi di tab FileHop berikutnya yang Anda buka, paling lama 7 hari.",
   "privacy.kept": "Jika halaman dimuat ulang, file yang Anda tambahkan tetap tersimpan di browser ini (bukan di server) agar daftarnya kembali. Mengosongkan daftar akan menghapusnya; fitur ini bisa dimatikan di Pengaturan."
 }

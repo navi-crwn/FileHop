@@ -377,6 +377,6 @@
   "job.entries": "{n} éléments à l’intérieur",
   "toast.restored": "Votre liste est revenue : {n} fichiers d’avant le rechargement. Convertissez-les de nouveau pour obtenir les résultats.",
   "settings.keep": "Garder ma liste après un rechargement",
-  "settings.keep_hint": "Les fichiers restent uniquement dans ce navigateur, jamais sur un serveur, jusqu’à ce que vous vidiez la liste.",
+  "settings.keep_hint": "Les fichiers restent uniquement dans ce navigateur, jamais sur un serveur, jusqu’à ce que vous vidiez la liste. Chaque onglet a sa propre liste. La liste d’un onglet fermé revient dans le prochain onglet FileHop que vous ouvrez, pendant 7 jours au plus.",
   "privacy.kept": "Si vous rechargez la page, les fichiers ajoutés sont gardés dans ce navigateur (pas sur un serveur) pour que la liste revienne. Vider la liste les supprime ; vous pouvez désactiver cela dans les Réglages."
 }

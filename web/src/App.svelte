@@ -7,7 +7,7 @@
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
-  import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
+  import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
   import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
@@ -224,37 +224,49 @@
     savePrefs();
   });
 
-  /* The kept list: put back on load, written again (debounced) on every change, removed when
-     the list is empty or the setting is off. Nothing is written before the old list is read. */
+  // the settings are the browser's, not the tab's: a change in another tab holds here too
+  function onStorage(e: StorageEvent) {
+    if (e.key === 'filehop-prefs') loadPrefs();
+  }
+
+  /* The kept list (persist.ts): this tab's own is put back on load and written again (debounced) on every change;
+     it goes when the list is empty or the setting is off. Nothing is written before the old list is read, and
+     /send, which shows no list, never writes one: it would replace the kept list with an empty one. */
   let saveTimer: number | undefined;
+  let kept = true; // false: a reload would lose this list (setting off, over the size limit, no storage)
   $effect(() => {
     void version;
     const keep = keepQueue;
-    if (restoring) return;
+    if (restoring || sendPage) return;
     clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => { void saveQueue(keep ? snapshotJobs(queue.jobs) : []); }, 300);
+    saveTimer = window.setTimeout(async () => {
+      const list = keep ? snapshotJobs(queue.jobs) : [];
+      kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
+    }, 300);
   });
 
   onMount(() => {
     void (async () => {
-      if (!sendPage && keepQueue) {
-        const saved = await loadQueue();
-        if (saved.length && queue.jobs.length === 0) {
-          const back = queue.restore(saved);
-          bump();
-          if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
-        }
-      } else if (!keepQueue) {
-        void clearSavedQueue();
+      if (!keepQueue) await forgetLists();
+      else if (sendPage) await holdList();
+      else {
+        const back = queue.restore(await loadQueue());
+        if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
       }
       restoring = false;
       bump();
     })();
   });
 
+  /** "Keep my list after a reload": switched off, nothing stays stored, of this tab or any other. */
+  function setKeep(v: boolean) {
+    keepQueue = v;
+    if (!v) void forgetLists();
+  }
+
   // results that were never downloaded would be lost: ask before the page goes away
   function onBeforeUnload(e: BeforeUnloadEvent) {
-    if (unsavedResults(queue.jobs) > 0 || (!keepQueue && queue.jobs.length > 0)) {
+    if (unsavedResults(queue.jobs) > 0 || ((!keepQueue || !kept) && queue.jobs.length > 0)) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -531,6 +543,7 @@
       if (!yes) return;
     }
     queue.clearAll();
+    void saveQueue([]); // at once, and on /send too, where this tab's kept list is not on screen
     bump();
     showToast(i18n.t('privacy.cleared'));
   }
@@ -657,6 +670,7 @@
   onkeydown={onKeydown}
   onpointerdown={onPointerDown}
   onbeforeunload={onBeforeUnload}
+  onstorage={onStorage}
   onscroll={closeAccountMenu}
 />
 
@@ -1152,7 +1166,7 @@
     autoWorkers={hardwareSlots()}
     {batterySaver}
     {keepQueue}
-    onKeep={(v) => (keepQueue = v)}
+    onKeep={setKeep}
     onWorkers={(n) => (maxWorkers = n)}
     onBattery={(v) => (batterySaver = v)}
     {networkCount}

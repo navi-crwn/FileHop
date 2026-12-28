@@ -377,6 +377,6 @@
   "job.entries": "{n} itens dentro",
   "toast.restored": "Sua lista voltou: {n} arquivos de antes de recarregar. Converta de novo para ter os resultados.",
   "settings.keep": "Manter minha lista ao recarregar",
-  "settings.keep_hint": "Os arquivos ficam só neste navegador, nunca em um servidor, até você limpar a lista.",
+  "settings.keep_hint": "Os arquivos ficam só neste navegador, nunca em um servidor, até você limpar a lista. Cada aba tem a própria lista. A lista de uma aba fechada volta na próxima aba do FileHop que você abrir, por até 7 dias.",
   "privacy.kept": "Se você recarregar a página, os arquivos adicionados ficam guardados neste navegador (não em um servidor) para a lista voltar. Limpar a lista os apaga; você pode desligar isso nas Configurações."
 }

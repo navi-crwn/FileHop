@@ -10,6 +10,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Fixed
 
+- **Your list, with several tabs open.** Each FileHop tab now keeps its own list of files after a reload. The list of a closed tab still comes back in the next tab you open, and is removed after 7 days if you never do. Before, all tabs shared one stored list, so the tab that changed last replaced the files of the others, and a visit to Send emptied it. "Keep my list after a reload" now applies to every open tab at once: switched off, no list stays stored. If the browser cannot store your list (a private window, a full disk, more than 500 MB), leaving the page asks first. Reason: files disappeared from a list after a reload.
 - **Send, transfers that stopped halfway.** A transfer to a fast device could stop for good after about 16 MB, with both screens still showing it as running. It happened when the receiving device stored a lot at once and did not report it, so the sending device kept waiting. The receiving device now always reports what it has stored. Reason: both devices were waiting for each other.
 - **Sign-in, after a suspension was lifted.** If FileHop was down while your HOP ID was suspended and reactivated, it could keep refusing you with "suspended" although your account was active again. FileHop now ignores account messages that are older than what it already knows, and signing in with HOP ID again always takes over the current state. Reason: the messages can arrive late and out of order.
 
