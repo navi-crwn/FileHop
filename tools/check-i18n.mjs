@@ -9,6 +9,15 @@ const base = JSON.parse(readFileSync(new URL('en.json', dir), 'utf8'));
 const baseKeys = Object.keys(base);
 let failed = false;
 
+// How the app speaks. Indonesian says "kamu", German says "du", as in every HOP app, and Indonesian
+// keeps one word for a file and for the browser. Page titles are written "Page · FileHop", and no text
+// joins two sentences with a long dash (ordinary punctuation in Russian, so there only titles are checked).
+const wording = {
+  id: [[/\b(Anda|[Bb]erkas(nya)?|[Pp]eramban)\b/, 'write kamu, file, browser']],
+  de: [[/\b(Ihr|Ihre|Ihre[mnrs]|Ihnen)\b|\b\p{L}+en Sie\b/u, 'write du, not Sie']]
+};
+const longDash = /[—―]|\s–\s/;
+
 for (const f of files) {
   const code = f.replace('.json', '');
   const dict = JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
@@ -27,7 +36,17 @@ for (const f of files) {
   const squeeze = (s) => String(s ?? '').replace(/\s+/g, '');
   const heroBroken = squeeze(dict['hero.h1_pre']) + squeeze(dict['hero.h1_accent']) !== squeeze(dict['hero.h1']);
 
-  const problems = [];
+  const style = [];
+  for (const [re, hint] of wording[code] ?? []) {
+    const hits = keys.filter(k => re.test(dict[k]));
+    if (hits.length) style.push(`${hint}: ${hits.join(', ')}`);
+  }
+  const dashes = keys.filter(k => (code !== 'ru' || k.endsWith('title')) && longDash.test(dict[k]));
+  if (dashes.length) style.push(`long dash: ${dashes.join(', ')}`);
+  const titles = ['app.title', 'dash.title', 'send.title'].filter(k => !/\S · FileHop$/.test(dict[k] ?? ''));
+  if (titles.length) style.push(`page title is not "… · FileHop": ${titles.join(', ')}`);
+
+  const problems = [...style];
   if (heroBroken) problems.push('hero.h1_pre + hero.h1_accent is not hero.h1');
   if (missing.length) problems.push(`missing: ${missing.join(', ')}`);
   if (extra.length) problems.push(`extra: ${extra.join(', ')}`);
@@ -39,6 +58,23 @@ for (const f of files) {
     console.error(`✗ ${code}: ${problems.join(' | ')}`);
   } else {
     console.log(`✓ ${code}: ${keys.length} keys`);
+  }
+}
+
+// The texts that are written outside the dictionaries: the page before any language is known, the
+// installed app and the page the server renders.
+for (const f of ['../web/index.html', '../web/public/manifest.webmanifest', '../internal/app/changelog.html.tmpl']) {
+  const text = readFileSync(new URL(f, import.meta.url), 'utf8');
+  if (longDash.test(text)) {
+    failed = true;
+    console.error(`✗ ${f.slice(3)}: long dash in a text`);
+  }
+}
+const shell = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+for (const t of [`<title>${base['app.title']}</title>`, `<meta property="og:title" content="${base['app.title']}">`]) {
+  if (!shell.includes(t)) {
+    failed = true;
+    console.error(`✗ web/index.html does not carry ${t}`);
   }
 }
 

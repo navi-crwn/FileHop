@@ -12,8 +12,9 @@ What changed in FileHop, written for the people who use it. The format follows [
 ### Changed
 
 - **Send and signing out, limits.** The limits against abuse (new codes, wrong codes and connections on Send, and sign-outs) now treat a home with IPv6 as one address, the way a home with IPv4 already was. Two people in the same home can still send files to each other. An answer that refuses a request also says after how many seconds to try again, and a page that connected to Send too often now says "Too many tries. Wait a minute" instead of "Lost the connection". Reason: with IPv6 one home has countless addresses, so a limit per address did not limit anything.
-
 - **Converting, files that are too large.** When a file is too large for a conversion, the card now says so as soon as you pick the format, and up to about what size it does work in your browser. Before, it said "This device ran out of memory" after you pressed Convert, although nothing had started yet.
+- **Every page, Indonesian and German.** The Indonesian texts now say "kamu" from start to end, like the other HOP apps, and use one word for a file and one for the browser, where they used two of each. Some German sentences on the home page and in Send said "Sie" while the rest said "du"; all of them say "du" now.
+- **Page titles.** The title in your browser tab now names the page first and the app last, as in "Send to another device · FileHop", the way the other HOP apps write it. If you install FileHop, it is simply called FileHop.
 
 ### Fixed
 

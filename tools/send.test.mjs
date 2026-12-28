@@ -277,7 +277,7 @@ test('sanitizeFileName table', () => {
     ['😀.png', '😀.png']
   ];
   for (const [input, want] of cases) assert.equal(P.sanitizeFileName(input), want, JSON.stringify(input));
-  assert.equal(P.sanitizeFileName('', 'berkas'), 'berkas'); // the translated default
+  assert.equal(P.sanitizeFileName('', 'Datei'), 'Datei'); // the translated default
   assert.equal(P.sanitizeFileName(undefined, 'x'), 'x');
   assert.equal(P.sanitizeFileName(42, 'x'), 'x');
 });

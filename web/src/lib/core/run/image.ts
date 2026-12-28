@@ -213,7 +213,7 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   const page = pdf.addPage([pageW, pageH]);
   page.drawImage(img, { x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h });
   pdf.setProducer('FileHop');
-  pdf.setCreator('FileHop — processed in the browser');
+  pdf.setCreator('FileHop (processed in the browser)');
   onProgress(0.85, 'save');
   const out = await pdf.save();
   bitmap.close?.();
