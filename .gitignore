@@ -10,6 +10,8 @@ testdata/
 *.db-*
 tools/.xlsx-test-*/
 tools/.convert-test-*/
+# what tools/send-e2e.mjs sends and receives
+/out-send/
 # written by install.sh and update.sh: settings with the sign-in secret, the program, the database and its copies
 .env*
 /bin/
