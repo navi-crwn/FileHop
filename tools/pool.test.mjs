@@ -40,6 +40,8 @@ const start = (pool, id, mime = 'image/png') => {
   return out;
 };
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
+/** wait for something that takes its own time; a busy machine may need longer than a fixed pause */
+const until = async (ready, ms = 5000) => { for (const end = Date.now() + ms; !ready() && Date.now() < end;) await tick(20); };
 const finish = (w) => w.say({ type: 'done', id: w.job.id, blob: { size: 1 }, name: 'x' });
 
 test('a worker that crashed is replaced: the next file does not wait for ever', async () => {
@@ -116,7 +118,7 @@ test('SVG files convert in a tab in the background, and one that waits its turn 
   let go;
   globalThis.fakeRun = () => new Promise(r => { go = r; });
   const a = start(pool, 'a', 'image/svg+xml'), b = start(pool, 'b', 'image/svg+xml'), c = start(pool, 'c', 'image/svg+xml');
-  await tick(200);
+  await until(() => go);
   assert.ok(go, 'the first one runs without a frame');
   b.cancel();
   await tick();
@@ -124,7 +126,7 @@ test('SVG files convert in a tab in the background, and one that waits its turn 
   go({});
   await a.done;
   go = undefined;
-  await tick(200);
+  await until(() => go);
   assert.ok(go, 'the third gets its turn');
   go({});
   await c.done;
