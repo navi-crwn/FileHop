@@ -53,6 +53,12 @@ sqlite 'case "$2" in .backup*) exit 0 ;; esac; echo ok'
 run --yes
 check "a good copy lets the update run" "$( [ $code -eq 0 ] && updated && grep -q 'Database copied' "$tmp/log" && echo 1 || echo 0)"
 
+setup running; echo 'FILEHOP_ADDR=127.0.0.1:18931' >>"$d/app/.env"
+printf '#!/bin/sh\ncase "$*" in *:18931*) exit 0 ;; esac; exit 1\n' >"$tmp/bin/lsof"; printf '#!/bin/sh\nexit 3\n' >"$tmp/bin/systemctl"; chmod +x "$tmp/bin/lsof" "$tmp/bin/systemctl"
+run --yes
+check "while the old program runs: says that it still does" "$( [ $code -eq 0 ] && updated && grep -q 'still runs the old program' "$tmp/log" && echo 1 || echo 0)"
+rm "$tmp/bin/lsof" "$tmp/bin/systemctl"
+
 setup plain
 cp "$tmp/bin/go" "$tmp/bin/npm" "$tmp/nosqlite/"
 P="$tmp/nosqlite" run --yes
@@ -75,6 +81,14 @@ check "a database folder that cannot be reached stops the update" "$( [ $code -n
 setup dockerupdate; docker_paths
 sqlite "$good"; printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"; chmod +x "$tmp/bin/docker"; run --yes
 check "a Docker install: the database in the mounted folder is copied" "$( [ $code -eq 0 ] && updated && grep -q '^database' "$d"/app/backups/*.db && echo 1 || echo 0)"
+# after the update: does the new version answer, or still the old one?
+again() { ( cd "$d/app" && git_ reset -q --hard HEAD~1; printf '    ports:\n      - "127.0.0.1:18931:8080"\n' >>compose.local.yml ); HOP_WAIT=0 run --yes; }
+export HOP_WAIT=0
+printf '#!/bin/sh\necho '"'"'{"version":"old"}'"'"'\n' >"$tmp/bin/curl"; chmod +x "$tmp/bin/curl"; again
+check "Docker: the old version still answers, and the script says so" "$( [ $code -eq 0 ] && grep -q 'does not answer on port 18931' "$tmp/log" && echo 1 || echo 0)"
+printf '#!/bin/sh\necho "{\\"version\\":\\"%s\\"}"\n' "$(cd "$d/app" && git describe --tags --always)" >"$tmp/bin/curl"; again
+check "Docker: the new version answers" "$( [ $code -eq 0 ] && grep -q 'The new version answers on port 18931' "$tmp/log" && echo 1 || echo 0)"
+rm "$tmp/bin/curl"
 ( cd "$d/app" && git_ reset -q --hard HEAD~1; rm -rf backups; echo 'services: {}' >compose.local.yml ); run --yes
 check "a Docker install whose data folder is unknown stops" "$( [ $code -ne 0 ] && ! updated && echo 1 || echo 0)"
 

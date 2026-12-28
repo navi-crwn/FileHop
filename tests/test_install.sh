@@ -121,8 +121,31 @@ for o in --port --hub-url --data --run; do fresh; inst "$o"; check "$o without a
 # uninstall.sh --purge takes FileHop's own files, never a folder with somebody's other files in it
 fresh; mkdir "$tmp/other"; echo mine >"$tmp/other/holiday.txt"; inst --hub existing --hub-dir "$tmp/hub" --port 18931 --data "$tmp/other"
 : >"$tmp/other/filehop.db-wal"; run uninstall.sh
-check "uninstall.sh keeps settings and database" "$([ "$rc" = 0 ] && [ -f "$tmp/app/.env" ] && [ -f "$tmp/other/filehop.db" ] && [ ! -e "$tmp/app/start.sh" ] && echo 1 || echo 0)"
+check "uninstall.sh keeps settings and database" "$([ "$rc" = 0 ] && [ -f "$tmp/app/.env" ] && [ -f "$tmp/other/filehop.db" ] && [ ! -e "$tmp/app/start.sh" ] && ! grep -q 'rm -rf' "$tmp/log" && echo 1 || echo 0)"
 run uninstall.sh --purge
 check "--purge removes the database, and leaves other files in that folder alone" "$([ "$rc" = 0 ] && [ ! -e "$tmp/app/.env" ] && [ "$(ls "$tmp/other")" = holiday.txt ] && grep -q 'other files' "$tmp/log" && echo 1 || echo 0)"
+check "it named the database before, and what stays after" "$(grep -qx "    $tmp/other/filehop.db" "$tmp/log" && grep -qx '    holiday.txt' "$tmp/log" && echo 1 || echo 0)"
+# data in a relative folder, with files of somebody else there, in backups/ and in bin/
+mkdir -p "$tmp/app/store" "$tmp/app/backups" "$tmp/app/bin"; for f in store/filehop.db store/mine.txt backups/filehop-20260101-010101.db backups/mine.txt bin/filehop bin/mine.sh; do echo x >"$tmp/app/$f"; done
+echo FILEHOP_DB=store/filehop.db >"$tmp/app/.env"; run uninstall.sh --purge
+check "a relative folder: only the files of FileHop go, there, in backups/ and in bin/" "$([ "$rc" = 0 ] && [ "$(cd "$tmp/app" && find store backups bin -type f | sort | tr '\n' ' ')" = 'backups/mine.txt bin/mine.sh store/mine.txt ' ] && echo 1 || echo 0)"
+echo FILEHOP_DB= >"$tmp/app/.env"; echo x >"$tmp/app/filehop.db"; run uninstall.sh --purge
+check "an empty setting: the database in the folder of the program goes, the folder stays" "$([ "$rc" = 0 ] && [ ! -e "$tmp/app/filehop.db" ] && [ -f "$tmp/app/go.mod" ] && [ -f "$tmp/app/store/mine.txt" ] && echo 1 || echo 0)"
+mkdir "$tmp/home"; echo x >"$tmp/home/filehop.db"; echo "FILEHOP_DB=$tmp/home/filehop.db" >"$tmp/app/.env"
+(cd "$tmp/app" && env -i HOME="$tmp/home" PATH="$tmp/bin:$PATH" bash ./uninstall.sh --yes --purge </dev/null) >"$tmp/log" 2>&1
+check "the home folder is never removed, also when nothing else is in it" "$([ -d "$tmp/home" ] && [ ! -e "$tmp/home/filehop.db" ] && echo 1 || echo 0)"
+
+# folders with a space: a printed command is one that can be copied
+fresh; mkdir "$tmp/my disk"; mv "$tmp/app" "$tmp/my apps"; ln -s "my apps" "$tmp/app"
+(cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" PHP_BIN=php bash ./install.sh --yes --no-star --hub existing --hub-dir "$tmp/hub" --port 18931 --data "$tmp/my disk" --run systemd </dev/null) >"$tmp/log" 2>&1; rc=$?
+line="$(sed -n 's/^ *\(sudo cp .*\.service\) .*/\1/p' "$tmp/log")"
+check "with a space in the folder: the printed copy command names one file" "$([ "$rc" = 0 ] && eval "set -- $line" && [ $# = 3 ] && [ -f "$3" ] && echo 1 || echo 0)"
+check "and the service starts one program" "$(is grep -qx "ExecStart=\"$tmp/my apps/bin/filehop\"" "$tmp/my apps/deploy/generated/filehop.service")"
+(cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" PHP_BIN=php bash ./install.sh --yes --no-star --run foreground </dev/null) >"$tmp/log" 2>&1
+line="$(sed -n 's/^ *Start it: *\(cd .*\) && .*/\1/p' "$tmp/log")"
+check "the printed cd goes there" "$([ -n "$line" ] && [ "$(eval "$line" && pwd)" = "$tmp/my apps" ] && echo 1 || echo 0)"
+(cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" bash ./uninstall.sh --yes --purge </dev/null) >"$tmp/log" 2>&1
+line="$(sed -n 's/.*sure: *rm -rf //p' "$tmp/log")"
+check "the printed rm names one folder, and the data folder with a space went" "$(eval "set -- $line" && [ "$#$1" = "1$tmp/my apps" ] && [ ! -e "$tmp/my disk" ] && echo 1 || echo 0)"
 
 [ "$fails" = 0 ] || { echo "$fails failed"; exit 1; }
