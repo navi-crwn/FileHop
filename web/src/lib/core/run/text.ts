@@ -1,7 +1,7 @@
 import { marked } from 'marked';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
-import { textOf } from './data';
+import { textOf } from '../decode';
 import { canceledError, type RunCtx } from '../run';
 import { htmlToMarkdown, htmlToText } from './html';
 
@@ -45,7 +45,7 @@ ${body}
 
 export async function runText(ctx: RunCtx): Promise<JobResult> {
   const { file, det, action, onProgress, signal } = ctx;
-  const raw = await textOf(file); // UTF-16 too: Windows Notepad and Excel still write it
+  const { text: raw, note } = await textOf(file);
   if (signal.aborted) throw canceledError();
   onProgress(0.4, 'read');
   const stem = baseName(file.name);
@@ -81,6 +81,6 @@ export async function runText(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}.${ext}`,
     size: bytes.length,
     saving: 0,
-    note: [{ key: 'note.chars', vars: { n: out.length } }]
+    note: [{ key: 'note.chars', vars: { n: out.length } }, ...note]
   };
 }

@@ -358,6 +358,8 @@
   "note.chars": "Caracteres: {n}",
   "note.sheets": "Planilhas: {n}",
   "note.files": "Arquivos: {n}",
+  "note.encoding": "Texto lido como {name}",
+  "note.unreadable": "Caracteres ilegíveis, mostrados como �: {n}",
   "licenses.lgpl": "O libheif, que lê HEIC, é LGPL-3.0. É um arquivo separado ao lado da página, sem alterações, então pode ser substituído. O HEIC só é lido, nunca escrito.",
   "err.yaml_parse": "Esse arquivo não é um YAML válido. Confira a indentação e os dois-pontos e tente de novo.",
   "err.generic": "O FileHop não conseguiu converter este arquivo. Tente outro formato ou confira se o arquivo abre no seu dispositivo.",

@@ -358,6 +358,8 @@
   "note.chars": "Zeichen: {n}",
   "note.sheets": "Tabellenblätter: {n}",
   "note.files": "Dateien: {n}",
+  "note.encoding": "Text gelesen als {name}",
+  "note.unreadable": "Unlesbare Zeichen, als � dargestellt: {n}",
   "licenses.lgpl": "libheif, das HEIC liest, steht unter LGPL-3.0. Es ist eine eigene, unveränderte Datei neben der Seite und lässt sich daher austauschen. HEIC wird nur gelesen, nie geschrieben.",
   "err.yaml_parse": "Diese Datei ist kein gültiges YAML. Prüfe die Einrückung und die Doppelpunkte und versuche es dann noch einmal.",
   "err.generic": "FileHop konnte diese Datei nicht umwandeln. Versuche ein anderes Format oder prüfe, ob sich die Datei auf deinem Gerät öffnen lässt.",

@@ -3,6 +3,7 @@ import YAML from 'yaml';
 import { zipSync } from 'fflate';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
+import { textOf } from '../decode';
 import type { RunCtx } from '../run';
 import { zipDeclaredSize, checkLimits } from '../zip';
 
@@ -16,16 +17,6 @@ interface Table {
   rows: Cell[][];
   /** plain data for JSON/YAML output, set when the source was structured */
   raw?: unknown;
-}
-
-export async function textOf(file: File): Promise<string> {
-  // Excel and friends may ship UTF-16 with a BOM; sniff it before defaulting to UTF-8.
-  const buf = await file.arrayBuffer();
-  const head = new Uint8Array(buf.slice(0, 4));
-  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf.slice(2));
-  if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder('utf-16be').decode(buf.slice(2));
-  if (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf) return new TextDecoder('utf-8').decode(buf.slice(3));
-  return new TextDecoder('utf-8', { fatal: false }).decode(buf);
 }
 
 function uniqHeaders(names: string[]): string[] {
@@ -313,7 +304,7 @@ async function runXlsx(ctx: RunCtx): Promise<JobResult> {
 export async function runData(ctx: RunCtx): Promise<JobResult> {
   const { file, det, action, onProgress } = ctx;
   if (det.ext === 'xlsx') return runXlsx(ctx);
-  const text = await textOf(file);
+  const { text, note } = await textOf(file);
   onProgress(0.3, 'parse');
 
   const srcExt = det.ext === 'yml' ? 'yaml' : det.ext;
@@ -374,6 +365,6 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}.${ext}`,
     size: bytes.length,
     saving: 0,
-    note: [{ key: 'note.table', vars: { rows: table.rows.length, cols: table.headers.length } }]
+    note: [{ key: 'note.table', vars: { rows: table.rows.length, cols: table.headers.length } }, ...note]
   };
 }
