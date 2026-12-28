@@ -9,3 +9,4 @@ testdata/
 *.db
 *.db-*
 tools/.xlsx-test-*/
+tools/.convert-test-*/

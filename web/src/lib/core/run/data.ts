@@ -60,9 +60,13 @@ function csvTable(text: string, ext: string): Table {
   if (res.errors.length && res.data.length === 0) {
     throw new Error(`csv_parse:${res.errors[0].message}`);
   }
+  // a quote that is never closed swallows the rest of the file into one cell: an error, not a table of one row
+  const open = res.errors.find(e => e.code === 'MissingQuotes');
+  if (open) throw new Error(`csv_parse:a quote is not closed (row ${(open.row ?? 0) + 1})`);
   const [head, ...rest] = res.data;
   if (!head) return { headers: [], rows: [] };
-  const headers = uniqHeaders(head.map(String));
+  // a row longer than the first one keeps its last cells, in columns named by their number
+  const headers = uniqHeaders(Array.from({ length: widest(res.data) }, (_, i) => String(head[i] ?? '')));
   const rows = rest.map(r => {
     const out: Cell[] = [];
     for (let i = 0; i < headers.length; i++) out.push(typedCell(r[i] ?? ''));
@@ -76,10 +80,30 @@ function widest(rows: unknown[][]): number {
   return rows.reduce((w, r) => Math.max(w, r?.length ?? 0), 0);
 }
 
+/** JSON as written. A whole number with more digits than a number here can hold (an ID such as
+    12345678901234567890) becomes text; parsed as a number its last digits change. */
+function parseJson(text: string): unknown {
+  const value = JSON.parse(text); // judged as it was written, so a mistake is reported where it is
+  if (!/\d{16}/.test(text)) return value;
+  return JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    m => (/^-?\d{16,}$/.test(m) && !Number.isSafeInteger(Number(m)) ? `"${m}"` : m)));
+}
+
+/** The same for YAML, which reads whole numbers as BigInt when asked to. */
+function plainNumbers(v: unknown): unknown {
+  if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : String(v);
+  if (Array.isArray(v)) return v.map(plainNumbers);
+  if (v && typeof v === 'object' && !(v instanceof Date)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainNumbers(x)]));
+  return v;
+}
+
 function structuredToTable(value: unknown): Table {
   // array of objects → union of keys, in first-seen order
   if (Array.isArray(value)) {
-    if (value.length && typeof value[0] === 'object' && value[0] !== null && !Array.isArray(value[0])) {
+    // One kind of row makes a table. A list that mixes kinds gets one column that holds each value whole,
+    // because the values that do not fit the first kind would be lost.
+    const isRow = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
+    if (value.some(isRow) && value.every(v => isRow(v) || v === null)) {
       const keys: string[] = [];
       for (const row of value) {
         if (row && typeof row === 'object') {
@@ -92,7 +116,7 @@ function structuredToTable(value: unknown): Table {
       const rows = value.map(row => keys.map(k => flattenCell((row as Record<string, unknown>)?.[k])));
       return { headers, rows, raw: value };
     }
-    if (value.length && Array.isArray(value[0])) {
+    if (value.length && value.every(Array.isArray)) {
       const arrs = value as unknown[][];
       const width = widest(arrs);
       const headers = Array.from({ length: width }, (_, i) => `column_${i + 1}`);
@@ -131,7 +155,7 @@ function toCsv(table: Table, delim: string): string {
 
 function fromRaw(raw: unknown, headers: string[], rows: Cell[]): Record<string, Cell> {
   void raw;
-  const o: Record<string, Cell> = {};
+  const o: Record<string, Cell> = Object.create(null); // a column called __proto__ is just a column
   headers.forEach((h, i) => { o[h] = rows[i] ?? ''; });
   return o;
 }
@@ -277,7 +301,7 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
   } else if (srcExt === 'json') {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(text);
+      parsed = parseJson(text);
     } catch (e) {
       throw new Error(`json_parse:${(e as Error).message}`);
     }
@@ -285,7 +309,7 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
   } else if (srcExt === 'yaml') {
     let parsed: unknown;
     try {
-      parsed = YAML.parse(text);
+      parsed = plainNumbers(YAML.parse(text, { intAsBigInt: true }));
     } catch (e) {
       throw new Error(`yaml_parse:${(e as Error).message}`);
     }
