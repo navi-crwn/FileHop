@@ -102,9 +102,12 @@ set_env() {
 # error, which would end the script without a word.
 get_env() { [ -f "$1" ] || return 0; sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e "s/^'\\(.*\\)'\$/\\1/" -e t -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }
 
+# a path in a command that is printed for copying: a space in it must not make two of it
+q() { printf '%q' "$1"; }
+
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null
   else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
@@ -238,6 +241,16 @@ if [ "$DOCKER" = 1 ]; then
     sed 's#^\( *VERSION: \).*#\1"'"$VERSION"'"#' compose.local.yml >compose.local.yml.new && cat compose.local.yml.new >compose.local.yml; rm -f compose.local.yml.new
   fi
   step "Rebuilding and restarting (docker)" docker compose -f compose.local.yml up -d --build
+  # the old container answers until the new one is there: ask which version it is
+  P="$(sed -n 's#^ *- *"\{0,1\}[0-9.]*:\{0,1\}\([0-9]\{1,\}\):8080"\{0,1\} *$#\1#p' compose.local.yml | head -1)"
+  if [ "$DRY" = 0 ] && [ -n "$P" ] && have curl; then
+    NEW=0; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+      if curl -fsS "http://127.0.0.1:$P/api/v1/me" 2>/dev/null | grep -F "\"version\":\"$VERSION\"" >/dev/null; then NEW=1; break; fi
+      sleep "${HOP_WAIT:-2}"
+    done
+    if [ "$NEW" = 1 ]; then ok "The new version answers on port $P"
+    else warn "The new version does not answer on port $P yet. What it says:  docker compose -f compose.local.yml logs"; fi
+  fi
 else
   step "Installing the browser app's packages" npm ci --no-audit --no-fund
   step "Building the browser app" npm run build
@@ -247,7 +260,10 @@ AFTER="$(git describe --tags --always 2>/dev/null || git rev-parse --short HEAD)
 hdr "Done"
 ok "FileHop updated: $BEFORE → $AFTER"
 if [ "$DOCKER" = 0 ]; then
-  if have systemctl && systemctl is-active --quiet filehop 2>/dev/null; then say "  It runs as a service: sudo systemctl restart filehop"; else say "  Stop it (Ctrl+C) and start it again with ./start.sh"; fi
+  P="$(get_env .env FILEHOP_ADDR)"; P="${P##*:}"
+  if have systemctl && systemctl is-active --quiet filehop 2>/dev/null; then warn "The service still runs the old program. Restart it:  sudo systemctl restart filehop"
+  elif ! port_free "${P:-8095}"; then warn "Port ${P:-8095} is in use. If that is this FileHop, it still runs the old program: stop it (Ctrl+C) and start it again with ./start.sh"
+  else say "  Start it with ./start.sh"; fi
 fi
 
 hop_join_offer

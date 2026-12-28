@@ -102,9 +102,12 @@ set_env() {
 # error, which would end the script without a word.
 get_env() { [ -f "$1" ] || return 0; sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e "s/^'\\(.*\\)'\$/\\1/" -e t -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }
 
+# a path in a command that is printed for copying: a space in it must not make two of it
+q() { printf '%q' "$1"; }
+
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null
   else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
@@ -158,7 +161,7 @@ hop_leave_hub() {
     done
   fi
   if [ -n "$hd" ] && [ -f "$hd/artisan" ]; then
-    if [ "$DRY" = 1 ]; then say "   (dry run) cd $hd && $php artisan hop:app-remove $HOP_SLUG"
+    if [ "$DRY" = 1 ]; then say "   (dry run) cd $(q "$hd") && $php artisan hop:app-remove $HOP_SLUG"
     elif (cd "$hd" && "$php" artisan hop:app-remove "$HOP_SLUG" >/dev/null 2>&1); then ok "Taken off the hub in $hd: its launcher and start-all.sh no longer list $APP"
     else warn "Could not take $APP off the hub in $hd. There, run:  php artisan hop:app-remove $HOP_SLUG"; fi
   elif grep -qE "^$HUB_KEY=.+" .env 2>/dev/null; then
@@ -195,13 +198,18 @@ esac
 case "$DBF" in ''|/*) ;; *) DBF="$SELF_DIR/${DBF#./}" ;; esac
 if [ -z "$DBF" ]; then DBSAY="the database (in the data folder of the container; nothing here says which one that is)"
 elif [ -f "$DBF" ]; then DBSAY="$DBF"; else DBSAY="(no database at $DBF)"; fi
-say "  Will remove:     bin/  start.sh  compose.local.yml  deploy/generated/  (and stop the docker container, if there is one)"
-if [ "$PURGE" = 1 ]; then
-  say "  ${R}Will also delete your data:${Z}  .env and its copies  backups/${DBF:+  $DBSAY}"
-  [ -n "$DBF" ] || say "  Will keep:       $DBSAY"
-else
-  say "  Will keep:       .env  backups/  $DBSAY   (run with --purge to remove them too)"
-fi
+# Everything here goes by its own name: only what the scripts and the program make. A folder goes when it is empty then,
+# because it may be one that you keep other things in.
+shopt -s nullglob
+MADE=(bin/filehop start.sh compose.local.yml compose.local.yml.backup-* deploy/generated/filehop.service deploy/generated/filehop.service.backup-*)
+KEPT_DATA=(.env .env.backup-* backups/filehop-*.db backups/filehop-*.db-wal backups/filehop-*.db-shm)
+shopt -u nullglob
+[ -z "$DBF" ] || KEPT_DATA+=("$DBF" "$DBF-wal" "$DBF-shm")
+list_() { local p n=0; for p in "$@"; do if [ -e "$p" ] || [ -L "$p" ]; then say "    $p"; n=1; fi; done; [ "$n" = 1 ] || say "    (nothing)"; }
+say "  Will remove (and stop the docker container, if there is one):"; list_ "${MADE[@]}"
+if [ "$PURGE" = 1 ]; then say "  ${R}Will also delete your data:${Z}"; else say "  Will keep (run with --purge to remove them too):"; fi
+list_ "${KEPT_DATA[@]}"
+if [ -z "$DBF" ]; then say "  Will keep:       $DBSAY"; elif [ ! -f "$DBF" ]; then say "    $DBSAY"; fi
 proceed "Continue?" || { say "Nothing was changed."; exit 0; }
 if [ "$PURGE" = 1 ] && [ "$YES" = 0 ]; then
   NAME='FileHop'
@@ -209,26 +217,39 @@ if [ "$PURGE" = 1 ] && [ "$YES" = 0 ]; then
   [ "$CONFIRM_NAME" = "$NAME" ] || die "Not confirmed: nothing was changed."
 fi
 hop_leave_hub
-rm_() { for p in "$@"; do if [ -e "$p" ] || [ -L "$p" ]; then if [ "$DRY" = 1 ]; then say "   (dry run) rm -rf $p"; else rm -rf "$p" && ok "Removed $p"; fi; fi; done; }
+rm_() {
+  local p
+  for p in "$@"; do
+    if [ ! -e "$p" ] && [ ! -L "$p" ]; then continue; fi
+    if [ "$DRY" = 1 ]; then say "   (dry run) rm $(q "$p")"; elif rm -f "$p"; then ok "Removed $p"; else warn "Could not remove $p"; fi
+  done
+}
+# rmdir_ FOLDER: only an empty one, and never the root, your home folder or a disk; else say what is still in it
+rmdir_() {
+  [ -d "$1" ] || return 0
+  if [ "$DRY" = 1 ]; then say "   (dry run) rmdir $(q "$1"), if it is empty then"; return 0; fi
+  case "$(cd "$1" 2>/dev/null && pwd -P)" in ''|/|"$(cd "${HOME:-/}" 2>/dev/null && pwd -P)"|"$(pwd -P)") return 0 ;; esac
+  if rmdir "$1" 2>/dev/null; then ok "Removed $1"; return 0; fi
+  say "  $1 stays: there are other files in it, or it is a disk of its own."
+  ls -A "$1" 2>/dev/null | sed -n '1,10s/^/    /p; 11s/.*/    .../p'
+}
 if [ -f compose.local.yml ] && have docker; then
   if [ "$DRY" = 1 ]; then say "   (dry run) docker compose down"; else docker compose -f compose.local.yml down >/dev/null 2>&1 && ok "Stopped the docker container"; fi
 fi
 if have systemctl && systemctl list-unit-files 2>/dev/null | grep '^filehop.service' >/dev/null; then
   warn "A systemd service named filehop is installed. Remove it yourself:  sudo systemctl disable --now filehop && sudo rm /etc/systemd/system/filehop.service && sudo systemctl daemon-reload"
 fi
-rm_ bin start.sh compose.local.yml compose.local.yml.backup-* deploy/generated
+rm_ "${MADE[@]}"
+rmdir_ bin; rmdir_ deploy/generated
 if [ "$PURGE" = 1 ]; then
-  rm_ .env .env.backup-* backups
-  [ -z "$DBF" ] || rm_ "$DBF" "$DBF-wal" "$DBF-shm"
-  # the folder goes only when nothing else is in it: it may be one that you keep other things in
-  DATADIR="$(dirname "$DBF")"
-  if [ "$DRY" = 0 ] && [ -n "$DBF" ] && [ -d "$DATADIR" ] && [ "$DATADIR" != "$SELF_DIR" ]; then
-    if rmdir "$DATADIR" 2>/dev/null; then ok "Removed $DATADIR"; else say "  $DATADIR stays: there are other files in it."; fi
-  fi
+  rm_ "${KEPT_DATA[@]}"
+  rmdir_ backups
+  [ -z "$DBF" ] || rmdir_ "$(dirname "$DBF")"
 fi
 hdr "Done"
 if [ "$DRY" = 1 ]; then ok "Dry run finished: nothing was removed"; else ok "FileHop was removed from this folder."; fi
-say "  The folder itself ($SELF_DIR) is still here: delete it yourself when you are sure:  rm -rf $SELF_DIR"
+if [ "$PURGE" = 1 ]; then say "  The folder itself ($SELF_DIR) is still here: delete it yourself when you are sure:  rm -rf $(q "$SELF_DIR")"
+else say "  The folder itself ($SELF_DIR) is still here, with what was kept."; fi
 
 }
 main "$@"; exit $?

@@ -109,9 +109,12 @@ set_env() {
 # error, which would end the script without a word.
 get_env() { [ -f "$1" ] || return 0; sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e "s/^'\\(.*\\)'\$/\\1/" -e t -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }
 
+# a path in a command that is printed for copying: a space in it must not make two of it
+q() { printf '%q' "$1"; }
+
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
-  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN
+  elif have ss; then ! ss -ltn "sport = :$1" 2>/dev/null | grep LISTEN >/dev/null
   else ! (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; fi
 }
 free_port() { local p="$1"; while ! port_free "$p"; do p=$((p + 1)); done; echo "$p"; }
@@ -260,10 +263,10 @@ hub_install_new() {
 hub_register() {
   [ -n "$HUB_DIR" ] || return 0
   local here; here="$(pwd)"
-  if [ "$DRY" = 1 ]; then say "   (dry run) cd $HUB_DIR && $PHP_BIN artisan hop:app-add $HOP_SLUG --url $URL --dir $here --port $PORT --print-secret"; return 0; fi
+  if [ "$DRY" = 1 ]; then say "   (dry run) cd $(q "$HUB_DIR") && $PHP_BIN artisan hop:app-add $HOP_SLUG --url $URL --dir $(q "$here") --port $PORT --print-secret"; return 0; fi
   have "$PHP_BIN" || die "PHP ($PHP_BIN) is needed to add $APP to the hub in $HUB_DIR."
   (cd "$HUB_DIR" && "$PHP_BIN" artisan list --raw 2>/dev/null | grep '^hop:app-add ' >/dev/null) \
-    || die "The hub in $HUB_DIR is too old to add apps by itself. Update it first:  cd $HUB_DIR && ./update.sh   (then run this again)"
+    || die "The hub in $HUB_DIR is too old to add apps by itself. Update it first:  cd $(q "$HUB_DIR") && ./update.sh   (then run this again)"
   local s
   s="$(cd "$HUB_DIR" && "$PHP_BIN" artisan hop:app-add "$HOP_SLUG" --url "$URL" --dir "$here" --port "$PORT" --print-secret)" \
     || die "Could not add $APP to the hub in $HUB_DIR (see above)."
@@ -439,7 +442,7 @@ if [ -f "$DIR/.env" ]; then
   if [ -n "$OLD_DB" ] && [ -z "$DATA" ] && [ ! -f "$OLD_DB" ] && { [ "$OLD_RUN" != docker ] || [ ! -d "$(dirname "$OLD_DB")" ]; }; then
     warn "The database of this FileHop is not there, or this account cannot read it: $OLD_DB"
     say "  Is it on a disk that is not connected? Then connect it and run this again." >&2
-    if [ "$YES" = 1 ] || [ "$INTERACTIVE" = 0 ]; then die "Nothing was changed. To start with an empty database on purpose, say where: --data $(dirname "$OLD_DB")"; fi
+    if [ "$YES" = 1 ] || [ "$INTERACTIVE" = 0 ]; then die "Nothing was changed. To start with an empty database on purpose, say where: --data $(q "$(dirname "$OLD_DB")")"; fi
     confirm "Start with an empty database there?" n || { say "Nothing was changed."; exit 0; }
   fi
   if [ -n "$OLD_DB" ]; then DATA_DEFAULT="$(dirname "$OLD_DB")"; fi
@@ -603,6 +606,7 @@ COMPOSE
   fi
   if [ "$RUN" = systemd ]; then
     mkdir -p deploy/generated
+    UNIT_DIR="${DIR//%/%%}"   # systemd reads % as the start of a code
     write_file deploy/generated/filehop.service <<UNIT
 [Unit]
 Description=FileHop
@@ -611,9 +615,9 @@ Wants=network-online.target
 
 [Service]
 User=$(id -un)
-WorkingDirectory=$DIR
-EnvironmentFile=$DIR/.env
-ExecStart=$DIR/bin/filehop
+WorkingDirectory=$UNIT_DIR
+EnvironmentFile=$UNIT_DIR/.env
+ExecStart="$UNIT_DIR/bin/filehop"
 Restart=on-failure
 UMask=0077
 NoNewPrivileges=true
@@ -651,10 +655,10 @@ hdr "Done"
 if [ "$DRY" = 1 ]; then ok "Dry run finished: nothing was installed"; else ok "FileHop is installed in $DIR"; fi
 say ""
 case "$RUN" in
-  foreground) say "  ${B}Start it:${Z}   cd $DIR && ./start.sh" ;;
-  systemd)    say "  ${B}Run it as a service:${Z}"; say "    sudo cp $DIR/deploy/generated/filehop.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable filehop && sudo systemctl restart filehop" ;;
-  docker)     say "  ${B}Start it:${Z}   cd $DIR && docker compose -f compose.local.yml up -d --build" ;;
-  none)       say "  ${B}Start it:${Z}   cd $DIR && ./start.sh   ${D}(or run bin/filehop with the variables in .env)${Z}" ;;
+  foreground) say "  ${B}Start it:${Z}   cd $(q "$DIR") && ./start.sh" ;;
+  systemd)    say "  ${B}Run it as a service:${Z}"; say "    sudo cp $(q "$DIR/deploy/generated/filehop.service") /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable filehop && sudo systemctl restart filehop" ;;
+  docker)     say "  ${B}Start it:${Z}   cd $(q "$DIR") && docker compose -f compose.local.yml up -d --build" ;;
+  none)       say "  ${B}Start it:${Z}   cd $(q "$DIR") && ./start.sh   ${D}(or run bin/filehop with the variables in .env)${Z}" ;;
 esac
 say "  ${B}Open it:${Z}    $URL"
 hub_closing
