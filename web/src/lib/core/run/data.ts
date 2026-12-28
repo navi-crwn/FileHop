@@ -97,6 +97,28 @@ function plainNumbers(v: unknown): unknown {
   return v;
 }
 
+/** Everything in a YAML file. Several documents (Kubernetes files, for example) become a list with one item
+    each; a document with nothing in it is left out. "<<" takes over the keys of the block it points to. */
+function parseYaml(text: string): unknown {
+  const docs = YAML.parseAllDocuments(text, { intAsBigInt: true, merge: true });
+  for (const d of docs) if (d.errors.length) throw d.errors[0];
+  const empty = (c: unknown) => c === null || (YAML.isScalar(c) && c.value === null && !c.source);
+  const full = docs.filter(d => !empty(d.contents)).map(d => plainNumbers(d.toJS()));
+  return docs.length > 1 ? full : full[0] ?? null;
+}
+
+/** YAML 1.1 readers (PyYAML, Ruby, many tools) take NO, yes, off and 12:30 for false, true, false and 750, and
+    stumble over a tab or a lone "=". Such texts get quotes, so every reader sees a text. */
+function toYaml(value: unknown): string {
+  const doc = new YAML.Document(value, { compat: 'yaml-1.1' });
+  YAML.visit(doc, {
+    Scalar(_, node) {
+      if (typeof node.value === 'string' && /^=$|[\t\x85\u2028\u2029]/.test(node.value)) node.type = 'QUOTE_DOUBLE';
+    }
+  });
+  return doc.toString({ lineWidth: 0 });
+}
+
 function structuredToTable(value: unknown): Table {
   // array of objects → union of keys, in first-seen order
   if (Array.isArray(value)) {
@@ -233,7 +255,7 @@ function tableOut(table: Table, action: string): { out: string; ext: string; mim
     case 'data:tsv':
       return { out: toCsv(table, '\t'), ext: 'tsv', mime: 'text/tab-separated-values' };
     case 'data:yaml':
-      return { out: YAML.stringify(table.raw ?? rowsAsObjects(), { lineWidth: 0 }), ext: 'yaml', mime: 'text/yaml' };
+      return { out: toYaml(table.raw ?? rowsAsObjects()), ext: 'yaml', mime: 'text/yaml' };
     case 'data:json':
     default:
       return { out: JSON.stringify(table.raw ?? rowsAsObjects(), null, 2) + '\n', ext: 'json', mime: 'application/json' };
@@ -278,7 +300,7 @@ async function runXlsx(ctx: RunCtx): Promise<JobResult> {
   const book: Record<string, Record<string, Cell>[]> = Object.create(null);
   for (const s of sheets) book[s.name] = s.table.rows.map(r => fromRaw(undefined, s.table.headers, r));
   const yaml = action === 'data:yaml';
-  const out = yaml ? YAML.stringify(book, { lineWidth: 0 }) : JSON.stringify(book, null, 2) + '\n';
+  const out = yaml ? toYaml(book) : JSON.stringify(book, null, 2) + '\n';
   const bytes = new TextEncoder().encode(out);
   onProgress(0.9, 'write');
   return {
@@ -309,7 +331,7 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
   } else if (srcExt === 'yaml') {
     let parsed: unknown;
     try {
-      parsed = plainNumbers(YAML.parse(text, { intAsBigInt: true }));
+      parsed = parseYaml(text);
     } catch (e) {
       throw new Error(`yaml_parse:${(e as Error).message}`);
     }
@@ -335,7 +357,7 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
       ext = 'tsv'; mime = 'text/tab-separated-values';
       break;
     case 'data:yaml':
-      out = YAML.stringify(table.raw ?? rowsAsObjects(), { lineWidth: 0 });
+      out = toYaml(table.raw ?? rowsAsObjects());
       ext = 'yaml'; mime = 'text/yaml';
       break;
     case 'data:json':
