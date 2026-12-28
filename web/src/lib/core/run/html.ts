@@ -326,7 +326,7 @@ class Writer {
       // a link or a <b> around whole paragraphs is read for its paragraphs, a link around a card as one link
       if (typeof k === 'string' || !(BLOCK.has(k.tag) || (k.tag !== 'a' && hasBlock(k)))) { run.kids.push(k); continue; }
       flush();
-      out.push(...this.block(k));
+      for (const s of this.block(k)) out.push(s); // push(...) runs out of stack at some ten thousand paragraphs
     }
     flush();
     return out;
@@ -364,7 +364,7 @@ class Writer {
       // a list straight inside a list belongs to the item before it
       const stray = this.blocks({ tag: '', attrs: {}, kids: [k] });
       if (!stray.length) continue;
-      if (items.length) items[items.length - 1].push(...stray);
+      if (items.length) for (const s of stray) items[items.length - 1].push(s);
       else items.push(stray);
     }
     if (!items.length) return [];
