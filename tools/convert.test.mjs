@@ -451,6 +451,21 @@ test('odd HTML is read in reasonable time and loses no words', async () => {
   }
 });
 
+test('HTML: 200,000 paragraphs, list items and stray blocks in one parent', async () => {
+  const n = 200_000;
+  for (const [html, md, txt] of [
+    ['<div>' + '<p>Message 1</p>'.repeat(n) + '</div>', '\n\n', '\n\n'],
+    ['<ul><li>Message 1</li><div>' + '<p>Message 1</p>'.repeat(n - 1) + '</div></ul>', null, null],
+    ['<table><tr><td>' + '<p>Message 1</p>'.repeat(n) + '</td></tr></table>', '\n\n', '\n\n']
+  ]) {
+    for (const [to, gap] of [['text:md', md], ['text:txt', txt]]) {
+      const out = (await convert(html, 'a.html', to)).text;
+      assert.equal(out.match(/Message 1/g).length, n);
+      if (gap) assert.ok(out.startsWith(`Message 1${gap}Message 1${gap}`), to);
+    }
+  }
+});
+
 test('a UTF-16 text file is read as text', async () => {
   const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# Grüße\n', 'utf16le')]);
   assert.match((await convert(utf16, 'a.md', 'text:html')).text, /<h1>Grüße<\/h1>/);

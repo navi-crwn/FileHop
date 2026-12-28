@@ -89,9 +89,9 @@ export function dropHiddenPages(doc: PDFDocument): void {
       used.add(o);
       todo.push(context.lookup(o));
     } else if (o instanceof PDFArray) {
-      todo.push(...o.asArray());
+      for (const x of o.asArray()) todo.push(x);
     } else if (o instanceof PDFDict) {
-      todo.push(...o.values());
+      for (const x of o.values()) todo.push(x);
     } else if (o instanceof PDFStream) {
       todo.push(o.dict);
     }
