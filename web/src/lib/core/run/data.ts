@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import YAML from 'yaml';
-import { zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { textOf } from '../decode';
@@ -192,9 +192,8 @@ function xlsxCell(v: XlsxCell): Cell {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) {
     if (Number.isNaN(v.getTime())) return '';
-    const iso = v.toISOString();
-    // a date without a time of day reads as a date, not as midnight in UTC
-    return iso.endsWith('T00:00:00.000Z') ? iso.slice(0, 10) : iso.replace('.000Z', 'Z');
+    // a date without a time of day reads as a date, not as midnight; Excel knows no time zone, so neither does the text
+    return v.toISOString().replace(/T00:00:00\.000Z$|\.000Z$|Z$/, '');
   }
   return v;
 }
@@ -206,6 +205,53 @@ export function rowsToTable(rows: XlsxCell[][]): Table {
   const width = widest(rows);
   const headers = uniqHeaders(Array.from({ length: width }, (_, i) => String(xlsxCell(head[i]))));
   return { headers, rows: rest.map(r => headers.map((_, i) => xlsxCell(r[i]))) };
+}
+
+type Shown = { value: unknown; format?: string; formatId?: number } | null;
+
+/** What a cell with a date in it shows: hours that count on past 24, a time of day, or a date. */
+function shows(cell: { format?: string; formatId?: number }): 'hours' | 'time' | 'date' {
+  const f = (cell.format ?? '').split(';')[0].toLowerCase().replace(/\\.|"[^"]*"|am\/pm|a\/p/g, '');
+  if (cell.formatId === 46 || /\[(h+|m+|s+)\]/.test(f)) return 'hours';
+  if ([18, 19, 20, 21, 45, 47].includes(cell.formatId ?? -1)) return 'time'; // Excel's own, which have no text in the file
+  const bare = f.replace(/\[[^\]]*\]/g, '');
+  return /[hs]/.test(bare) && !/[ydgeb]|mmm/.test(bare) ? 'time' : 'date';
+}
+
+/** Days as hours, minutes and seconds: 0.5 is 12:00:00, 1.25 is 30:00:00. */
+function clock(days: number): string {
+  const ms = Math.round(Math.abs(days) * 86_400_000);
+  const two = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  const rest = ms % 1000;
+  return (days < 0 ? '-' : '') + [ms / 3_600_000, (ms / 60_000) % 60, (ms / 1000) % 60].map(two).join(':') + (rest ? '.' + String(rest).padStart(3, '0') : '');
+}
+
+/** Excel stores a time of day and a length of time as days since the start of 1900 (or 1904), and the reader makes
+    a date of them: 08:30 would become a morning in 1899. Which cells are meant that way is in their number format,
+    which costs a second reading, so only sheets with a date that early are read again. */
+async function timesOfDay(buf: Uint8Array, sheets: { data: XlsxCell[][] }[], read: (b: Uint8Array, o: object) => Promise<unknown>): Promise<void> {
+  const early = (v: XlsxCell): v is Date => v instanceof Date && v.getTime() < 0; // before 1970: 25,568 days, or 613,632 hours
+  const again = sheets.flatMap((s, i) => (s.data?.some(r => r.some(early)) ? [i] : []));
+  if (!again.length) return;
+  // Counting from 1904 the days come back exactly; from 1900 there is a 29 February that never was.
+  const files = unzipSync(buf);
+  const book = strFromU8(files['xl/workbook.xml']);
+  const from1904 = /<(?:\w+:)?workbookPr\b[^>]*\bdate1904\s*=\s*["'](?:1|true|on)["']/.test(book);
+  if (!from1904) {
+    files['xl/workbook.xml'] = strToU8(book.replace(/<(?:\w+:)?workbook\b[^>]*>/, '$&<workbookPr date1904="1"/>'));
+    buf = zipSync(files, { level: 0 });
+  }
+  for (const i of again) {
+    const [{ cells }] = (await read(buf, { sheets: [i + 1], detailed: true })) as { cells: Shown[][] }[];
+    sheets[i].data.forEach((row, r) => row.forEach((v, c) => {
+      const cell = cells[r]?.[c];
+      if (!early(v) || !cell || !(cell.value instanceof Date)) return;
+      const days = (cell.value.getTime() - Date.UTC(1904, 0, 1)) / 86_400_000;
+      const kind = shows(cell);
+      // Without the hours sign, up to ten years is a sum of times and more is a real date that shows only its time.
+      if (kind === 'hours' || (kind === 'time' && days < 3653) || (days > 0 && days < 1 && !from1904)) row[c] = clock(days);
+    }));
+  }
 }
 
 async function readSheets(file: File): Promise<Sheet[]> {
@@ -226,6 +272,7 @@ async function readSheets(file: File): Promise<Sheet[]> {
   let sheets: { sheet: string; data: XlsxCell[][] }[];
   try {
     sheets = (await readXlsx(buf)) as { sheet: string; data: XlsxCell[][] }[];
+    await timesOfDay(buf, sheets, readXlsx as unknown as (b: Uint8Array, o: object) => Promise<unknown>);
   } catch (e) {
     throw new Error(`xlsx_read:${(e as Error)?.message ?? e}`);
   }
