@@ -245,6 +245,24 @@ test('a table conversion loses no cell, row or digit, or it says so', async () =
   assert.match((await convert('__proto__,b\n1,2\n', 'a.csv', 'data:json')).text, /"__proto__": 1/);
 });
 
+test('YAML written for a YAML 1.1 reader too: words and times that look like something else get quotes', async () => {
+  const yaml = async body => (await convert(body, 'a.csv', 'data:yaml')).text;
+  assert.equal(await yaml('country,open,at,note\nNO,yes,12:30,on\nSE,off,08:05,=\n'),
+    '- country: "NO"\n  open: "yes"\n  at: "12:30"\n  note: "on"\n- country: SE\n  open: "off"\n  at: "08:05"\n  note: "="\n');
+  // a key as well, and what was a number or a yes/no value stays one
+  assert.equal((await convert('{"no":1,"b":true,"c":"2024-01-05","d":"x\\ty"}', 'a.json', 'data:yaml')).text, '"no": 1\nb: true\nc: "2024-01-05"\nd: "x\\ty"\n');
+});
+
+test('YAML with merge keys, several documents or a mistake', async () => {
+  const json = async body => JSON.parse((await convert(body, 'a.yaml', 'data:json')).text);
+  assert.deepEqual(await json('base: &b\n  image: app\n  port: 80\nweb:\n  <<: *b\n  port: 81\n'), { base: { image: 'app', port: 80 }, web: { image: 'app', port: 81 } });
+  assert.deepEqual(await json('---\nkind: Service\n---\nkind: Deployment\nid: 12345678901234567890\n---\n'), [{ kind: 'Service' }, { kind: 'Deployment', id: '12345678901234567890' }]);
+  assert.deepEqual(await json('---\nkind: Service\n'), { kind: 'Service' });
+  await assert.rejects(json('a: 1\n---\nb: [1, 2\n'), /^Error: yaml_parse:/);
+  // aliases that grow without end are stopped
+  await assert.rejects(json('a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: [*c,*c,*c,*c,*c,*c,*c,*c,*c]\n'), /yaml_parse/);
+});
+
 test('JSON over 4 KB is JSON, by its content or by its name', async () => {
   const rows = Array.from({ length: 400 }, (_, i) => ({ id: i, name: `Person "${i}" \\ {x}`, ok: i % 2 === 0, none: null, n: -1.5e3 }));
   const big = JSON.stringify(rows, null, 1);
