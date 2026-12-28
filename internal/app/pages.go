@@ -83,6 +83,7 @@ var firstViewIcons = map[string]string{
 	"net":     "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a13 13 0 0 1 0 18 13 13 0 0 1 0-18z",
 	"shield":  "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 	"menu":    "M4 7h16M4 12h16M4 17h16",
+	"alert":   "M12 8v5m0 3h.01M10.3 4.3 2.6 18a1.8 1.8 0 0 0 1.6 2.7h15.6a1.8 1.8 0 0 0 1.6-2.7L13.7 4.3a1.9 1.9 0 0 0-3.4 0z",
 }
 
 func firstViewIcon(name string, size int) template.HTML {

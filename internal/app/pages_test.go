@@ -212,6 +212,11 @@ func TestFirstViewLanguageAndUnknownRoutes(t *testing.T) {
 	if h.Get("X-Robots-Tag") != "noindex" || !strings.Contains(body, `<div class="hop-static app">`) {
 		t.Errorf("unknown route: %q, first view %v", h.Get("X-Robots-Tag"), strings.Contains(body, "hop-static"))
 	}
+	for _, path := range []string{"/", "/send", "/no-such-page"} {
+		if _, body := get(path, "", ""); strings.Contains(body, `<path d=""`) {
+			t.Errorf("%s draws an icon the server does not know", path)
+		}
+	}
 	// it says that the address is no page, in the language of the visitor, and a page that exists does not
 	for _, lang := range changeLocales {
 		dict := appStrings(lang)
