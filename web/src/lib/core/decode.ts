@@ -33,20 +33,24 @@ function declared(bytes: Uint8Array): string | null {
   }
 }
 
-/** The encoding the bytes above 7F look like. Accents in a Western text stand alone between plain letters; the
-    letters of a Russian, Japanese or Chinese text stand together, each language in its own range of bytes. */
-function guess(bytes: Uint8Array): string {
+/** The encoding the bytes above 7F look like. Accents in a Western text stand alone or inside a word of plain
+    letters (Größe); the letters of a Russian, Japanese or Chinese text stand together, each language in its own
+    range of bytes. */
+export function encodingOf(bytes: Uint8Array): string {
   const row = new Array<number>(16).fill(0); // how many bytes are 8x, 9x, … Fx
+  const letter = (b: number) => (b | 32) >= 97 && (b | 32) <= 122;
   let high = 0;
-  let together = 0;
+  let western = 0;
   for (let i = 0; i < bytes.length; i++) {
     if (bytes[i] < 0x80) continue;
-    high++;
-    row[bytes[i] >> 4]++;
-    if (bytes[i - 1] >= 0x80 || bytes[i + 1] >= 0x80) together++;
+    const from = i;
+    for (; bytes[i] >= 0x80; i++) row[bytes[i] >> 4]++;
+    const run = i - from;
+    high += run;
+    if (run === 1 || (run <= 3 && (letter(bytes[from - 1]) || letter(bytes[i])))) western += run;
   }
   const share = (...rows: number[]) => rows.reduce((n, r) => n + row[r], 0) / high;
-  const apart = together / high < 0.6;
+  const apart = western / high > 0.5;
 
   const japanese = share(8, 9) > 0.2 ? strict('shift_jis', bytes) : null;
   if (japanese) {
@@ -73,7 +77,7 @@ export function decodeText(bytes: Uint8Array): Decoded {
   const whole = (loose.match(/[^\x00-\x7f]/g)?.length ?? 0) - broken;
   if (whole > broken * 4) return { text: loose, note: [{ key: 'note.unreadable', vars: { n: broken } }] };
 
-  const encoding = declared(bytes) ?? guess(bytes);
+  const encoding = declared(bytes) ?? encodingOf(bytes);
   return { text: new TextDecoder(encoding).decode(bytes), note: [{ key: 'note.encoding', vars: { name: NAMES[encoding] ?? encoding } }] };
 }
 

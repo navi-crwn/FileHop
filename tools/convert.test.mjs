@@ -421,6 +421,9 @@ test('a text in an older encoding keeps its letters, and the card says how it wa
   // English with nothing but curly quotes is not Japanese
   [out, name] = await named(bytes['windows-1252']('He said “Hello” – it’s “fine” and “good”.'), 'a.txt', 'text:txt');
   assert.deepEqual([out, name], ['He said “Hello” – it’s “fine” and “good”.', 'Windows-1252']);
+  // two such letters side by side are not Russian
+  [out, name] = await named(bytes['windows-1252']('Größe;Maß\n5;süß\n'), 'a.csv');
+  assert.deepEqual([JSON.parse(out), name], [[{ 'Größe': 5, 'Maß': 'süß' }], 'Windows-1252']);
   for (const [encoding, shown, s] of [
     ['windows-1251', 'Windows-1251', 'Имя,Город\nАнна,Омск\nПётр,Санкт-Петербург\n'],
     ['koi8-r', 'KOI8-R', 'Имя,Город\nАнна,Омск\nПавел,Санкт-Петербург\n'],
@@ -455,7 +458,7 @@ test('any file can be packed as ZIP or GZIP and comes back byte for byte', async
     const files = unzipSync(z.bytes);
     assert.deepEqual(Object.keys(files), [name]);
     assert.ok(Buffer.from(files[name]).equals(Buffer.from(content)), `${name} in the ZIP`);
-    zip.verifyZipEntries(z.bytes, files); // sizes and CRC in the central directory are right
+    assert.equal(zip.readZip(z.bytes).length, 1); // sizes and CRC in the central directory are right
     const g = await convert(content, name, 'archive:gz');
     assert.equal(g.res.name, `${name}.gz`);
     assert.ok(nodeGunzip(g.bytes).equals(Buffer.from(content)), `${name} in the GZIP`);
@@ -497,6 +500,129 @@ test('a GZIP bomb is stopped while it is unpacked, before it is whole', () => {
   assert.ok(got < 100 * 1024 * 1024, `stopped after ${got} bytes`);
 });
 
+test('zip entry names that escape the archive are refused', () => {
+  assert.throws(() => zip.assertSafeName('../etc/passwd'), /archive_unsafe_path/);
+  assert.throws(() => zip.assertSafeName('a/../../b'), /archive_unsafe_path/);
+  assert.throws(() => zip.assertSafeName('/etc/passwd'), /archive_unsafe_path/);
+  assert.throws(() => zip.assertSafeName('C:/Windows/x'), /archive_unsafe_path/);
+  assert.equal(zip.assertSafeName('notes/a.txt'), 'notes/a.txt');
+  assert.equal(zip.assertSafeName('deep\\win\\path.txt'), 'deep/win/path.txt');
+});
+
+test('a bomb is refused from the declared size, before inflating', () => {
+  // 900 MB declared from 40 KB compressed
+  assert.throws(() => zip.checkLimits(900 * 1024 * 1024, 40 * 1024, 900 * 1024 * 1024, 1), /archive_too_big/);
+  // high ratio but tiny absolute size: allowed, the floor protects real archives
+  assert.doesNotThrow(() => zip.checkLimits(1 * 1024 * 1024, 4096, 1 * 1024 * 1024, 1));
+  // large ratio above the floor
+  assert.throws(() => zip.checkLimits(100 * 1024 * 1024, 100 * 1024, 100 * 1024 * 1024, 1), /archive_ratio/);
+  // too many entries
+  assert.throws(() => zip.checkLimits(1024, 1024, 1024, 200_000), /archive_too_big/);
+});
+
+test('a normal archive passes every limit', () => {
+  assert.doesNotThrow(() => zip.checkLimits(3 * 1024 * 1024, 1 * 1024 * 1024, 2 * 1024 * 1024, 12));
+});
+
+/** where a ZIP keeps the nth header of a kind */
+const zipAt = (z, sig, nth = 0) => { const dv = new DataView(z.buffer, z.byteOffset, z.length); for (let i = 0, k = 0; i < z.length - 4; i++) if (dv.getUint32(i, true) === sig && k++ === nth) return i; };
+const LOCAL = 0x04034b50, CENTRAL = 0x02014b50;
+
+test('a ZIP whose header lies about a size is refused, not repacked truncated', async () => {
+  const good = zipSync({ 'big.txt': new Uint8Array(200_000).fill(65), 'small.txt': strToU8('hi') });
+  assert.equal(zip.readZip(good).length, 2);
+  assert.equal(zip.crc32(strToU8('123456789')), 0xcbf43926);
+  for (const size of [1000, 300_000]) {
+    const lying = good.slice();
+    const dv = new DataView(lying.buffer);
+    dv.setUint32(zipAt(lying, LOCAL) + 22, size, true);
+    dv.setUint32(zipAt(lying, CENTRAL) + 24, size, true);
+    await assert.rejects(convert(lying, 'a.zip', 'archive:zip'), /archive_damaged/);
+  }
+  // a directory that ends early
+  const short = good.slice();
+  short[zipAt(short, CENTRAL, 1)] = 0;
+  await assert.rejects(convert(short, 'a.zip', 'archive:zip'), /archive_bad_zip/);
+});
+
+test('a ZIP that holds a name twice opens with the later entry, as other programs do', async () => {
+  const twice = zipSync({ 'a.txt': strToU8('old'), 'b.txt': strToU8('newer') });
+  twice[zipAt(twice, LOCAL, 1) + 30] = 0x61; // b.txt is called a.txt, in both places a ZIP writes it
+  twice[zipAt(twice, CENTRAL, 1) + 46] = 0x61;
+  const files = unzipSync((await convert(twice, 'a.zip', 'archive:zip')).bytes);
+  assert.deepEqual(Object.entries(files).map(([n, d]) => [n, strFromU8(d)]), [['a.txt', 'newer']]);
+});
+
+/** name, date, permissions and content of every entry, as the directory of a ZIP states them */
+const inside = z => zip.readZip(z).map(e => [e.name, e.dir ? null : strFromU8(e.data), e.mode?.toString(8), e.modified.getFullYear() + '-' + (e.modified.getMonth() + 1) + '-' + e.modified.getDate() + ' ' + e.modified.getHours() + ':' + e.modified.getMinutes() + ':' + e.modified.getSeconds()]);
+
+test('repacking a ZIP keeps dates, permissions, empty folders and every name', async () => {
+  // __proto__ written by hand, because an object cannot carry it as a name
+  const parts = {
+    'run.sh': [strToU8('#!/bin/sh'), { mtime: new Date(2021, 4, 6, 7, 8, 10), os: 3, attrs: 0o100755 << 16 }],
+    'empty/': [new Uint8Array(0), { mtime: new Date(2020, 0, 2, 3, 4, 6), os: 3, attrs: (0o40750 << 16) | 16 }],
+    '__pr0to__': [strToU8('kept'), { mtime: new Date(1980, 0, 1), os: 0 }],
+    'photo é.txt': [strToU8('é'), { mtime: new Date(2099, 11, 31, 23, 59, 58), os: 0 }]
+  };
+  const z = zipSync(parts);
+  for (const sig of [LOCAL, CENTRAL]) z[zipAt(z, sig, 2) + (sig === LOCAL ? 30 : 46) + 4] = 0x6f;
+  const want = [
+    ['run.sh', '#!/bin/sh', '755', '2021-5-6 7:8:10'], ['empty/', null, '750', '2020-1-2 3:4:6'],
+    ['__proto__', 'kept', undefined, '1980-1-1 0:0:0'], ['photo é.txt', 'é', undefined, '2099-12-31 23:59:58']
+  ];
+  assert.deepEqual(inside(z), want, 'the reader');
+  const { res, bytes } = await convert(z, 'a.zip', 'archive:zip');
+  assert.deepEqual(inside(bytes), want, 'and what is written');
+  assert.equal(res.note, undefined);
+  const list = JSON.parse((await convert(z, 'a.zip', 'archive:list')).text);
+  assert.deepEqual(list.entries.map(e => e.name), want.map(e => e[0]));
+});
+
+test('names in a ZIP from an older program are read in their own letters', async () => {
+  const cp437 = { 'é': 0x82, 'ü': 0x81, 'ß': 0xe1, 'Ä': 0x8e, 'ñ': 0xa4 };
+  const encode = { cp437: s => [...s].map(c => cp437[c] ?? c.charCodeAt(0)) };
+  for (const [encoding, first] of [['shift_jis', 0x81], ['ibm866', 0], ['gb18030', 0x81]]) {
+    const dec = new TextDecoder(encoding), map = new Map();
+    for (let b = 0; b < 256; b++) map.set(dec.decode(Buffer.from([b])), [b]);
+    if (first) for (let a = first; a < 0xff; a++) for (let b = 0x40; b < 0xff; b++) { const c = dec.decode(Buffer.from([a, b])); if ([...c].length === 1 && !map.has(c)) map.set(c, [a, b]); }
+    encode[encoding] = s => [...s].flatMap(c => map.get(c));
+  }
+  for (const [encoding, name] of [['cp437', 'Café Müller Straße.txt'], ['cp437', 'Ärger.txt'], ['cp437', 'año.txt'], ['shift_jis', '新しいフォルダー/写真.txt'], ['ibm866', 'Документы/Отчёт.txt'], ['gb18030', '新建文件夹/测试文件.txt']]) {
+    const raw = encode[encoding](name);
+    const z = zipSync({ ['x'.repeat(raw.length)]: strToU8('same') });
+    z.set(raw, zipAt(z, LOCAL) + 30);
+    z.set(raw, zipAt(z, CENTRAL) + 46);
+    const files = unzipSync((await convert(z, 'a.zip', 'archive:zip')).bytes);
+    assert.deepEqual(Object.keys(files), [name], encoding);
+  }
+});
+
+test('a ZIP64 file is judged by its real sizes', async () => {
+  const z = zipSync({ 'a.txt': strToU8('hello, hello, hello, hello') });
+  const c = zipAt(z, CENTRAL), e = zipAt(z, 0x06054b50);
+  // the same archive with the size moved to the extra field, the way big files are written
+  const dir = Buffer.from(z.slice(c, e));
+  const extra = Buffer.alloc(12);
+  extra.writeUInt16LE(1, 0); extra.writeUInt16LE(8, 2); extra.writeBigUInt64LE(26n, 4);
+  dir.writeUInt32LE(0xffffffff, 24);
+  dir.writeUInt16LE(12, 30);
+  const end = Buffer.from(z.slice(e));
+  end.writeUInt32LE(dir.length + 12, 12);
+  const z64 = Buffer.concat([z.slice(0, c), dir, extra, end]);
+  assert.equal(strFromU8(unzipSync((await convert(z64, 'a.zip', 'archive:zip')).bytes)['a.txt']), 'hello, hello, hello, hello');
+  extra.writeBigUInt64LE(3n * 2n ** 30n, 4);
+  await assert.rejects(convert(Buffer.concat([z.slice(0, c), dir, extra, end]), 'a.zip', 'archive:zip'), /archive_too_big/);
+});
+
+test('an archive with more files than an old ZIP can count comes out whole', () => {
+  const many = Array.from({ length: 70_000 }, (_, i) => ({ name: `f${i}`, size: 1, data: new Uint8Array([i & 255]), dir: false }));
+  return zip.writeZip(many).arrayBuffer().then(b => {
+    const back = zip.readZip(new Uint8Array(b));
+    assert.equal(back.length, 70_000);
+    assert.equal(back[69_999].name, 'f69999');
+  });
+});
+
 test('a ZIP with a password says so', async () => {
   const z = zipSync({ 'a.txt': strToU8('hello') });
   const dv = new DataView(z.buffer, z.byteOffset);
@@ -505,7 +631,7 @@ test('a ZIP with a password says so', async () => {
 });
 
 /** one tar entry, header and content */
-function tarEntry(name, content, type = '0', { link = '', cut = 0 } = {}) {
+function tarEntry(name, content, type = '0', { link = '', cut = 0, mode = 0, time = 0 } = {}) {
   const body = Buffer.from(content);
   const head = Buffer.alloc(512);
   head.write(name.slice(0, 100), 0, 'latin1');
@@ -513,6 +639,10 @@ function tarEntry(name, content, type = '0', { link = '', cut = 0 } = {}) {
   head.write(type, 156);
   head.write(link, 157);
   head.write('ustar\0', 257, 'latin1');
+  head.write(mode.toString(8).padStart(7, '0'), 100);
+  head.write(time.toString(8).padStart(11, '0'), 136);
+  head.fill(' ', 148, 156);
+  head.write(head.reduce((n, b) => n + b, 0).toString(8).padStart(6, '0') + '\0 ', 148, 'latin1');
   return Buffer.concat([head, body, Buffer.alloc((512 - (body.length % 512)) % 512)]).subarray(0, cut || undefined);
 }
 
@@ -530,6 +660,45 @@ test('TAR: long names, hard links, and a file cut short', async () => {
   }
   const cut = Buffer.concat([tarEntry('a.txt', 'a'), tarEntry('b.txt', 'x'.repeat(4000), '0', { cut: 1500 })]);
   await assert.rejects(convert(cut, 'cut.tar', 'archive:zip'), /archive_damaged/);
+});
+
+test('TAR to ZIP: links become files, what has no content is named on the card, dates and permissions stay', async () => {
+  const long = 'folder/' + 'long-name-'.repeat(15) + '.txt';
+  const record = s => { const len = Buffer.byteLength(s) + 2; let n = len; while (String(n).length + len !== n) n = String(n).length + len; return `${n} ${s}\n`; };
+  const time = new Date(2022, 1, 3, 4, 5, 6).getTime() / 1000;
+  const tar = Buffer.concat([
+    tarEntry('bin/', '', '5', { mode: 0o755, time }), tarEntry('empty', '', '5', { mode: 0o700, time }),
+    tarEntry('bin/run', 'go', '0', { mode: 0o4755, time }),
+    tarEntry('PaxHeader', record(`path=${long}`) + record(`mtime=${time}.25`), 'x'), tarEntry('short', 'long', '0', { mode: 0o644 }),
+    tarEntry('PaxHeader', record(`linkpath=${long}`), 'x'), tarEntry('hard-pax', '', '1', { link: long.slice(0, 100) }),
+    tarEntry('././@LongLink', long + '\0', 'K'), tarEntry('hard-gnu', '', '1', { link: long.slice(0, 100) }),
+    tarEntry('start', '', '2', { link: 'bin/run' }), tarEntry('bin/again', '', '2', { link: '../start' }),
+    tarEntry('gone', '', '2', { link: 'nowhere' }), tarEntry('out', '', '2', { link: '../../etc/passwd' }), tarEntry('abs', '', '2', { link: '/etc/passwd' }),
+    tarEntry('loop', '', '2', { link: 'loop' }), tarEntry('folder-link', '', '2', { link: 'bin' }), tarEntry('tty', '', '3'), tarEntry('lost', '', '1', { link: 'nowhere' }),
+    tarEntry('Gr\xfc\xdfe.txt', 'old name'), Buffer.alloc(1024)
+  ]);
+  const { res, bytes } = await convert(tar, 'a.tar', 'archive:zip');
+  assert.deepEqual(inside(bytes).map(e => e.slice(0, 3)), [
+    ['bin/', null, '755'], ['empty/', null, '700'], ['bin/run', 'go', '755'], [long, 'long', '644'], ['hard-pax', 'long', undefined], ['hard-gnu', 'long', undefined],
+    ['start', 'go', '755'], ['bin/again', 'go', '755'], ['Grüße.txt', 'old name', undefined]
+  ]);
+  assert.deepEqual(inside(bytes).slice(0, 4).map(e => e[3]), Array(4).fill('2022-2-3 4:5:6'));
+  assert.deepEqual(res.note, [{ key: 'note.left_out', vars: { n: 7 } }]);
+  const list = JSON.parse((await convert(tar, 'a.tar', 'archive:list')).text);
+  assert.equal(list.entries.find(e => e.name === 'gone').link, 'nowhere', 'the list names every entry, links with where they lead');
+  assert.equal(list.count, 18);
+});
+
+test('TAR: sizes too big for octal digits, a damaged header, and a path that leaves the archive', () => {
+  const big = tarEntry('a.txt', 'hey');
+  big.writeUInt32BE(0x80000000, 124); big.writeUInt32BE(0, 128); big.writeUInt32BE(3, 132);
+  big.fill(' ', 148, 156);
+  big.write(big.subarray(0, 512).reduce((n, b) => n + b, 0).toString(8).padStart(6, '0') + '\0 ', 148, 'latin1');
+  assert.deepEqual(zip.readTar(Buffer.concat([big, Buffer.alloc(1024), Buffer.from('rubbish after the end')])).map(e => [e.name, e.size]), [['a.txt', 3]]);
+  const hurt = Buffer.concat([tarEntry('a.txt', 'a'), tarEntry('b.txt', 'b'), Buffer.alloc(1024)]);
+  hurt[1024] ^= 1;
+  assert.throws(() => zip.readTar(hurt), /archive_damaged/);
+  assert.throws(() => zip.readTar(tarEntry('../../x', '')), /archive_unsafe_path/);
 });
 
 test('every new error code has a sentence', () => {

@@ -1,15 +1,12 @@
-import { unzipSync, zipSync, Gunzip, Gzip, Zip, ZipDeflate } from 'fflate';
+import { Gunzip, Gzip, Zip, ZipDeflate } from 'fflate';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { ZIP_MAX } from '../limits';
 import { throwIfAborted, type RunCtx } from '../run';
-import {
-  assertSafeName, zipDeclaredSize, checkLimits, checkActual, readTar, verifyZipEntries, crc32,
-  ArchiveLimitError, type Entry
-} from '../zip';
+import { checkLimits, readTar, readZip, followLinks, writeZip, crc32, ArchiveLimitError, type Entry } from '../zip';
 
 /* Archives stay local: fflate for ZIP/GZIP (MIT), and a small ustar reader for
-   TAR so the format works without another megabyte of WebAssembly. RAR and 7z
+   TAR so the format works without another megabyte of WebAssembly (both in zip.ts). RAR and 7z
    are not opened: the card says so, and offers what works for any file.
 
    Order matters for safety: the declared size is checked before inflating, so a
@@ -19,35 +16,7 @@ import {
 async function entriesOf(file: File, ext: string): Promise<Entry[]> {
   const buf = new Uint8Array(await file.arrayBuffer());
 
-  if (ext === 'zip') {
-    const declared = zipDeclaredSize(buf);
-    if (declared.encrypted) throw new ArchiveLimitError('encrypted');
-    // A ZIP64 archive reports -1 here; checkLimits treats that as "unknown" and
-    // the post-inflate check catches it instead.
-    if (declared.total >= 0) {
-      checkLimits(declared.total, buf.length, declared.largest, declared.entries);
-    }
-    let files: Record<string, Uint8Array>;
-    try {
-      files = unzipSync(buf);
-    } catch {
-      throw new Error('archive_bad_zip');
-    }
-    verifyZipEntries(buf, files);
-    const out: Entry[] = [];
-    let total = 0;
-    let largest = 0;
-    for (const [name, data] of Object.entries(files)) {
-      if (!data) continue;
-      const safe = assertSafeName(name);
-      total += data.length;
-      if (data.length > largest) largest = data.length;
-      out.push({ name: safe, size: data.length, data, dir: name.endsWith('/') });
-    }
-    checkActual(total, largest, buf.length, out.length);
-    return out;
-  }
-
+  if (ext === 'zip') return readZip(buf);
   if (ext === 'tar') return readTar(buf);
   throw new Error(`list_unsupported:${ext}`);
 }
@@ -150,7 +119,7 @@ export async function runArchive(ctx: RunCtx): Promise<JobResult> {
       } else {
         entries = await entriesOf(file, det.ext);
       }
-      const listing = entries.map(e => ({ name: e.name, size: e.size, dir: e.dir || undefined }));
+      const listing = entries.map(e => ({ name: e.name, size: e.size, dir: e.dir || undefined, link: e.link || undefined }));
       const totalBytes = entries.reduce((a, e) => a + e.size, 0);
       const json = new TextEncoder().encode(JSON.stringify({
         file: file.name,
@@ -184,23 +153,18 @@ export async function runArchive(ctx: RunCtx): Promise<JobResult> {
     }
 
     onProgress(0.15, 'read');
-    const entries = await entriesOf(file, det.ext);
+    const { entries, left } = followLinks(await entriesOf(file, det.ext));
     throwIfAborted(signal);
     onProgress(0.6, 'pack');
-
-    const tree: Record<string, Uint8Array> = {};
-    for (const e of entries) {
-      if (e.dir || !e.data) continue;
-      tree[e.name] = e.data;
-    }
-    const zipped = zipSync(tree, { level: 6 });
+    const blob = writeZip(entries);
     onProgress(0.95, 'write');
     return {
-      blob: new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }),
+      blob,
       // a repack keeps the files but is a new archive: do not overwrite the source name
       name: `${stem}-repacked.zip`,
-      size: zipped.length,
+      size: blob.size,
       saving: 0,
+      note: left ? [{ key: 'note.left_out', vars: { n: left } }] : undefined,
       listing: entries.map(e => ({ name: e.name, size: e.size, dir: e.dir || undefined }))
     };
   }

@@ -361,6 +361,7 @@
   "note.chars": "Karakter: {n}",
   "note.sheets": "Lembar: {n}",
   "note.files": "File: {n}",
+  "note.left_out": "Tidak disertakan karena FileHop tidak bisa menyalinnya (misalnya tautan ke file yang tidak ada di arsip): {n}",
   "note.encoding": "Teks dibaca sebagai {name}",
   "note.unreadable": "Karakter yang tidak terbaca, tampil sebagai �: {n}",
   "licenses.lgpl": "libheif, pembaca HEIC, berlisensi LGPL-3.0. Ia berupa file terpisah di samping halaman, tidak diubah, sehingga bisa diganti. HEIC hanya dibaca, tidak pernah ditulis.",

@@ -262,7 +262,7 @@ async function readSheets(file: File): Promise<Sheet[]> {
   } catch {
     throw new Error('xlsx_read:not a ZIP');
   }
-  if (size.total < 0 || size.total > XLSX_MAX) throw new Error('xlsx_too_big');
+  if (size.total > XLSX_MAX) throw new Error('xlsx_too_big');
   try {
     checkLimits(size.total, buf.length, size.largest, size.entries);
   } catch {

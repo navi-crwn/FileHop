@@ -31,7 +31,7 @@ function transpile(rel) {
 }
 
 writeFileSync(join(dir, 'types.mjs'), 'export {};');
-for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts', 'errors.ts', 'limits.ts']) {
+for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'errors.ts', 'limits.ts']) {
   writeFileSync(join(dir, rel.replace('.ts', '.mjs')), transpile(rel));
 }
 
@@ -39,7 +39,6 @@ const detect = await import('file://' + join(dir, 'detect.mjs').replace(/\\/g, '
 const actions = await import('file://' + join(dir, 'actions.mjs').replace(/\\/g, '/'));
 const pages = await import('file://' + join(dir, 'pages.mjs').replace(/\\/g, '/'));
 const raw = await import('file://' + join(dir, 'raw.mjs').replace(/\\/g, '/'));
-const zip = await import('file://' + join(dir, 'zip.mjs').replace(/\\/g, '/'));
 const errors = await import('file://' + join(dir, 'errors.mjs').replace(/\\/g, '/'));
 
 const PNG_1PX = Uint8Array.from(
@@ -290,53 +289,6 @@ test('CSV cells keep leading zeros and trailing zeros as text', () => {
   assert.equal(typed('hello'), 'hello');
   assert.equal(typed('true'), true);
   assert.equal(typed(''), '');
-});
-
-test('zip entry names that escape the archive are refused', () => {
-  assert.throws(() => zip.assertSafeName('../etc/passwd'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('a/../../b'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('/etc/passwd'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('C:/Windows/x'), /archive_unsafe_path/);
-  assert.equal(zip.assertSafeName('notes/a.txt'), 'notes/a.txt');
-  assert.equal(zip.assertSafeName('deep\\win\\path.txt'), 'deep/win/path.txt');
-});
-
-test('a bomb is refused from the declared size, before inflating', () => {
-  // 900 MB declared from 40 KB compressed
-  assert.throws(() => zip.checkLimits(900 * 1024 * 1024, 40 * 1024, 900 * 1024 * 1024, 1), /archive_too_big/);
-  // high ratio but tiny absolute size: allowed, the floor protects real archives
-  assert.doesNotThrow(() => zip.checkLimits(1 * 1024 * 1024, 4096, 1 * 1024 * 1024, 1));
-  // large ratio above the floor
-  assert.throws(() => zip.checkLimits(100 * 1024 * 1024, 100 * 1024, 100 * 1024 * 1024, 1), /archive_ratio/);
-  // too many entries
-  assert.throws(() => zip.checkLimits(1024, 1024, 1024, 200_000), /archive_too_big/);
-});
-
-test('a normal archive passes every limit', () => {
-  assert.doesNotThrow(() => zip.checkLimits(3 * 1024 * 1024, 1 * 1024 * 1024, 2 * 1024 * 1024, 12));
-});
-
-test('the tar reader stops at the end marker and refuses traversal', () => {
-  // one 512-byte header, name "a.txt", size 3, then data, then two zero blocks
-  const block = new Uint8Array(512);
-  const name = new TextEncoder().encode('a.txt');
-  block.set(name, 0);
-  const size = new TextEncoder().encode('00000000003');
-  block.set(size, 124);
-  block[156] = '0'.charCodeAt(0);
-  const data = new Uint8Array(512);
-  data.set(new TextEncoder().encode('hey'), 0);
-  const end = new Uint8Array(1024);
-  const tar = new Uint8Array(512 + 512 + 1024);
-  tar.set(block, 0); tar.set(data, 512); tar.set(end, 1024);
-  const entries = zip.readTar(tar);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].name, 'a.txt');
-  assert.equal(entries[0].size, 3);
-
-  const evil = new Uint8Array(block);
-  evil.set(new TextEncoder().encode('../../x'), 0);
-  assert.throws(() => zip.readTar(evil), /archive_unsafe_path/);
 });
 
 /* Queue behaviour around PDF merge: one merge per group, ever. These lock the
@@ -1277,36 +1229,6 @@ test('the screen name is never the address: a send code, an id, a query or a fra
   assert.equal(fb.screenName('/nothing/at/all'), 'other');
   const odd = fb.feedbackUrl('https://hel.ink', '/', '1.0 beta<script>');
   assert.match(odd, /&v=1\.0betascript$/);
-});
-
-test('a ZIP whose header lies about a size is refused, not repacked truncated', () => {
-  const { zipSync, unzipSync } = require('fflate');
-  const big = new Uint8Array(200_000).fill(65);
-  const good = zipSync({ 'big.txt': big, 'small.txt': new TextEncoder().encode('hi') });
-  assert.doesNotThrow(() => zip.verifyZipEntries(good, unzipSync(good)));
-  assert.equal(zip.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
-  // Say 1000 bytes in the local header (offset 22) and in the central directory (offset 24).
-  const lying = good.slice();
-  const dv = new DataView(lying.buffer);
-  dv.setUint32(22, 1000, true);
-  for (let i = 0; i < lying.length - 4; i++) { // the first central directory entry is big.txt's
-    if (dv.getUint32(i, true) === 0x02014b50) { dv.setUint32(i + 24, 1000, true); break; }
-  }
-  let files;
-  try { files = unzipSync(lying); } catch { return; } // fflate refusing it outright is fine too
-  assert.equal(files['big.txt'].length, 1000, 'fflate cuts the entry at the size the header claims');
-  assert.throws(() => zip.verifyZipEntries(lying, files), /archive_damaged/);
-});
-
-test('a ZIP that holds a name twice opens with the later entry, as other programs do', async () => {
-  const { zipSync, unzipSync } = await import('fflate');
-  const zipped = zipSync({ 'a.txt': new TextEncoder().encode('old'), 'b.txt': new TextEncoder().encode('newer') });
-  const at = (sig, nth) => { for (let i = 0, k = 0; i < zipped.length - 4; i++) if (new DataView(zipped.buffer, zipped.byteOffset).getUint32(i, true) === sig && k++ === nth) return i; };
-  zipped[at(0x04034b50, 1) + 30] = 0x61; // b.txt is called a.txt, in both places a ZIP writes it
-  zipped[at(0x02014b50, 1) + 46] = 0x61;
-  const files = unzipSync(zipped);
-  assert.equal(new TextDecoder().decode(files['a.txt']), 'newer');
-  assert.doesNotThrow(() => zip.verifyZipEntries(zipped, files));
 });
 
 test('CSV export escapes formula cells', async () => {

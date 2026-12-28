@@ -361,6 +361,7 @@
   "note.chars": "{n} 个字符",
   "note.sheets": "{n} 个工作表",
   "note.files": "{n} 个文件",
+  "note.left_out": "因 FileHop 无法复制而省略的项目（例如指向压缩包中不存在的文件的链接）：{n}",
   "note.encoding": "按 {name} 读取文本",
   "note.unreadable": "无法读取的字符（显示为 �）：{n}",
   "licenses.lgpl": "读取 HEIC 的 libheif 采用 LGPL-3.0。它是页面旁边独立且未修改的文件，因此可以替换。HEIC 只读取，从不写入。",
