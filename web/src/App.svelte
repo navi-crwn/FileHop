@@ -4,6 +4,7 @@
   import JobCard from './lib/components/JobCard.svelte';
   import FormatRing from './lib/components/FormatRing.svelte';
   import SettingsDrawer from './lib/components/SettingsDrawer.svelte';
+  import { modal } from './lib/modal';
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
@@ -556,12 +557,13 @@
         danger: true,
         anchor
       });
-      if (!yes) return;
+      if (!yes) return false;
     }
     queue.clearAll();
     void saveQueue([]); // at once, and on /send too, where this tab's kept list is not on screen
     bump();
     showToast(i18n.t('privacy.cleared'));
+    return true;
   }
 
   async function clearFinished(anchor?: Element | null) {
@@ -897,7 +899,7 @@
           class:over={dragging}
           role="button"
           tabindex="0"
-          aria-label="{i18n.t('drop.title')} — {i18n.t('drop.hint').replace('{kbd}', 'Ctrl/⌘ V')}"
+          aria-label="{i18n.t('drop.title')}. {i18n.t('drop.hint').replace('{kbd}', 'Ctrl/⌘ V')}"
           onclick={pickFiles}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFiles(); } }}
         >
@@ -1184,7 +1186,6 @@
 {/if}
 
 {#if settingsOpen}
-  <div class="scrim" onclick={() => (settingsOpen = false)} role="presentation"></div>
   <SettingsDrawer
     {locale}
     onLocale={(l) => { locale = l as typeof locale; chooseLocale(locale); }}
@@ -1196,43 +1197,43 @@
     onWorkers={(n) => (maxWorkers = n)}
     onBattery={(v) => (batterySaver = v)}
     {networkCount}
-    onClearAll={clearAll}
+    onClearAll={async (at) => { if (await clearAll(at)) settingsOpen = false; }}
     onClose={() => (settingsOpen = false)}
   />
 {/if}
 
 {#if licensesOpen}
-  <div class="scrim" onclick={() => (licensesOpen = false)} role="presentation"></div>
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="lic-h">
-    <div class="dlg-in">
-      <div class="dhead" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <h2 id="lic-h">{i18n.t('licenses.title')}</h2>
-        <button class="tbtn icon ghost" type="button" onclick={() => (licensesOpen = false)} aria-label={i18n.t('licenses.close')}>
-          <Icon name="close" size={17} />
-        </button>
-      </div>
-      <p class="small muted">{i18n.t('licenses.body')}</p>
-      <ul>
-        <li><b>pdf.js</b> 6.5 — Apache-2.0, Mozilla</li>
-        <li><b>PDFium JBIG2</b> (BSD-3-Clause), <b>OpenJPEG</b> (BSD-2-Clause) and <b>qcms</b> (MIT), via pdf.js — images in PDFs</li>
-        <li><b>Foxit standard PDF fonts</b> (via pdf.js) — BSD-3-Clause, PDFium</li>
-        <li><b>Liberation Sans</b> 2.1.5 — <a href="/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION" target="_blank" rel="noopener">SIL OFL 1.1</a>, Google and Red Hat</li>
-        <li><b>pdf-lib</b> 1.17 — MIT</li>
-        <li><b>fflate</b> 0.8 — MIT</li>
-        <li><b>hash-wasm</b> 4 — MIT</li>
-        <li><b>marked</b> 18 — MIT</li>
-        <li><b>papaparse</b> 5 — MIT</li>
-        <li><b>yaml</b> 2 — ISC</li>
-        <li><b>libheif</b> (libheif-js 1.23) — LGPL-3.0, reads HEIC</li>
-        <li><b>libjxl</b> (jSquash 1.3) — BSD-3-Clause and Apache-2.0, JPEG XL</li>
-        <li><b>gifenc</b> 1.0 — MIT</li>
-        <li><b>read-excel-file</b> 9 — MIT, reads Excel workbooks</li>
-        <li><b>Inter, Instrument Serif, JetBrains Mono</b> — SIL OFL 1.1</li>
-      </ul>
-      <p class="small faint" style="margin-top:12px">{i18n.t('licenses.no_agpl')}</p>
-      <p class="small faint">{i18n.t('licenses.lgpl')}</p>
+  <dialog class="dlg-in" aria-labelledby="lic-h" tabindex="-1" use:modal={() => (licensesOpen = false)}>
+    <div class="dhead" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 id="lic-h">{i18n.t('licenses.title')}</h2>
+      <button class="tbtn icon ghost" type="button" onclick={() => (licensesOpen = false)} aria-label={i18n.t('licenses.close')}>
+        <Icon name="close" size={17} />
+      </button>
     </div>
-  </div>
+    <p class="small muted">{i18n.t('licenses.body')}</p>
+    <ul>
+      <li><b>pdf.js</b> 6.5, Apache-2.0, Mozilla</li>
+      <li><b>PDFium JBIG2</b> (BSD-3-Clause), <b>OpenJPEG</b> (BSD-2-Clause) and <b>qcms</b> (MIT), via pdf.js, images in PDFs</li>
+      <li><b>Foxit standard PDF fonts</b> (via pdf.js), BSD-3-Clause, PDFium</li>
+      <li><b>Liberation Sans</b> 2.1.5, <a href="/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION" target="_blank" rel="noopener">SIL OFL 1.1</a>, Google and Red Hat</li>
+      <li><b>pdf-lib</b> 1.17, MIT</li>
+      <li><b>fflate</b> 0.8, MIT</li>
+      <li><b>hash-wasm</b> 4, MIT</li>
+      <li><b>marked</b> 18, MIT</li>
+      <li><b>papaparse</b> 5, MIT</li>
+      <li><b>yaml</b> 2, ISC</li>
+      <li><b>libheif</b> (libheif-js 1.23), LGPL-3.0, reads HEIC</li>
+      <li><b>libjxl</b> (jSquash 1.3), BSD-3-Clause and Apache-2.0, JPEG XL</li>
+      <li><b>UTIF.js</b> (utif2 4.1), MIT, reads TIFF</li>
+      <li><b>gifenc</b> 1.0, MIT</li>
+      <li><b>read-excel-file</b> 9, MIT, reads Excel workbooks</li>
+      <li><b>qrcode-generator</b> 2, MIT, draws the code on the Send page</li>
+      <li><b>Svelte</b> 5, MIT</li>
+      <li><b>Inter, Instrument Serif, JetBrains Mono</b>, SIL OFL 1.1</li>
+    </ul>
+    <p class="small faint" style="margin-top:12px">{i18n.t('licenses.no_agpl')}</p>
+    <p class="small faint">{i18n.t('licenses.lgpl')}</p>
+  </dialog>
 {/if}
 
 {#if toast}

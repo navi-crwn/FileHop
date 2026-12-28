@@ -128,7 +128,7 @@ Type: Inter for text, Instrument Serif italic for the accent phrase, JetBrains M
 
 ## Security, license and history
 
-Report vulnerabilities privately: [SECURITY.md](SECURITY.md). FileHop is MIT-licensed ([LICENSE](LICENSE)). Its libraries: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (via jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · fonts SIL OFL 1.1. No GPL or AGPL engine is included; libheif (LGPL) ships as its own unchanged file so it can be replaced. What changed and when: [CHANGELOG.md](CHANGELOG.md).
+Report vulnerabilities privately: [SECURITY.md](SECURITY.md). FileHop is MIT-licensed ([LICENSE](LICENSE)). Its libraries: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (via jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · `qrcode-generator` MIT · Svelte MIT · fonts SIL OFL 1.1. No GPL or AGPL engine is included; libheif (LGPL) ships as its own unchanged file so it can be replaced. What changed and when: [CHANGELOG.md](CHANGELOG.md).
 
 ## Self-hosting
 
