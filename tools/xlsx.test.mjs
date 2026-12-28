@@ -102,6 +102,54 @@ test('several sheets: one CSV per sheet in a ZIP, or one JSON keyed by sheet', a
   assert.equal(({}).x, undefined, 'a sheet called __proto__ touched no prototype');
 });
 
+/** a workbook with one sheet of numbers that each have a number format: a name, a number of days, and the format */
+function timed(cells, { from1904 = false, prefix = '' } = {}) {
+  const x = prefix;
+  const own = cells.flatMap(([, , f]) => (typeof f === 'string' ? [f] : []));
+  const id = f => (typeof f === 'string' ? 164 + own.indexOf(f) : f);
+  const base = unzipSync(workbook([['Times', [['what', 'when'], ...cells.map(([n]) => [n, 0])]]]));
+  base['xl/styles.xml'] = strToU8(`<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="${own.length}">${own.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${esc(f)}"/>`).join('')}</numFmts><cellXfs count="${cells.length + 1}"><xf numFmtId="0"/>${cells.map(([, , f]) => `<xf numFmtId="${id(f)}" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`);
+  base['xl/_rels/workbook.xml.rels'] = strToU8(strFromU8(base['xl/_rels/workbook.xml.rels']).replace('</Relationships>', '<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'));
+  let sheet = strFromU8(base['xl/worksheets/sheet1.xml']);
+  cells.forEach(([, days], i) => { sheet = sheet.replace(`<c r="B${i + 2}"><v>0</v></c>`, `<c r="B${i + 2}" s="${i + 1}"><v>${days}</v></c>`); });
+  base['xl/worksheets/sheet1.xml'] = strToU8(sheet);
+  let book = strFromU8(base['xl/workbook.xml']);
+  if (from1904) book = book.replace('<sheets>', '<workbookPr defaultThemeVersion="1" date1904="1"/><sheets>');
+  if (x) book = book.replace(/<(\/?)(workbook|sheets|sheet)\b/g, `<$1${x}:$2`).replace('xmlns=', `xmlns:${x}=`);
+  base['xl/workbook.xml'] = strToU8(book);
+  return zipSync(base);
+}
+const when = async (cells, o) => JSON.parse(await (await convert(timed(cells, o), 'times.xlsx', 'data:json')).res.blob.text()).map(r => r.when);
+
+test('times and lengths of time in a workbook stay what they show, and no date gets a time zone', async () => {
+  const cells = [
+    ['time of day', 8.5 / 24, 20, '08:30:00'],
+    ['with seconds', (8 * 3600 + 30 * 60 + 15) / 86400, 21, '08:30:15'],
+    ['afternoon', 0.75, 'h:mm AM/PM', '18:00:00'],
+    ['midnight', 0, 20, '00:00:00'],
+    ['hours, Excel\u2019s own', 30 / 24 + 5 / 1440, 46, '30:05:00'],
+    ['hours', 30 / 24 + 5 / 1440, '[h]:mm', '30:05:00'],
+    ['hours in words', 1.5, '[hh]" h "mm" min"', '36:00:00'],
+    ['minutes', 90 / 1440, '[mm]:ss', '01:30:00'],
+    ['60 days', 60.25, '[h]:mm', '1446:00:00'], // in the days around the 29 February 1900 that never was
+    ['59 days', 59.25, 46, '1422:00:00'],
+    ['a year of a whole company', 6250.5, '[h]:mm', '150012:00:00'],
+    ['a sum shown without its days', 1.25, 'h:mm', '30:00:00'],
+    ['a moment', 45296.354166666664, 22, '2024-01-05T08:30:00'],
+    ['a moment that shows its time', 45296.354166666664, 'hh:mm', '2024-01-05T08:30:00'],
+    ['a day', 45296, 14, '2024-01-05'],
+    ['born in 1905', 2000, 'yyyy\\-mm\\-dd', '1905-06-22'],
+    ['early 1900', 32, 'd mmm yyyy', '1900-02-01']
+  ];
+  assert.deepEqual(await when(cells), cells.map(c => c[3]));
+  assert.deepEqual(await when(cells, { prefix: 'x' }), cells.map(c => c[3]));
+  // counted from 1904, where day 0 is a real day
+  const old = [['time', 8.5 / 24, 20, '08:30:00'], ['hours', 60.25, '[h]:mm', '1446:00:00'], ['first morning', 0.25, 'd/m/yyyy h:mm', '1904-01-01T06:00:00'], ['less than nothing', -1.5 / 24, '[h]:mm', '-01:30:00'], ['day', 43834, 14, '2024-01-05']];
+  assert.deepEqual(await when(old, { from1904: true }), old.map(c => c[3]));
+  const csv = await (await convert(timed(cells.slice(0, 1)), 'times.xlsx', 'data:csv')).res.blob.text();
+  assert.equal(csv, 'what,when\ntime of day,08:30:00\n');
+});
+
 test('a damaged or oversized workbook gets a plain error code, before anything is inflated', async () => {
   await assert.rejects(convert(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]), 'broken.xlsx', 'data:csv'), /^Error: xlsx_read/);
   await assert.rejects(convert(zipSync({ 'a.txt': strToU8('not a workbook') }), 'fake.xlsx', 'data:csv'), /^Error: xlsx_read/);
