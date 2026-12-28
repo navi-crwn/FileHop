@@ -138,7 +138,7 @@ FileHop に必要なものはすべて公開リポジトリにあります。非
 | [Imperium](https://github.com/navi-crwn/Imperium) | 任意 | ファミリー全体の管理パネル。ハブが必要 |
 | ファミリーのフォントとタイル | インストール不要：`hel.ink/hop-assets` から読み込み | hel.ink がなければシステムフォント、浮遊タイルなし |
 
-- **インストール順**：FileHop は `./install.sh` だけで動きます。HOP ID でのサインインには先に[ハブ](https://github.com/navi-crwn/HEL.ink)を。`./install.sh --hub new` が隣にインストールします。
+- **インストール順**：`./install.sh` は、FileHop をすでに動いている HOP ハブに参加させるか（`--hub existing`）、FileHop と一緒に[ハブ](https://github.com/navi-crwn/HEL.ink)をインストールするか（`--hub new`）を尋ねます。FileHop だけを単体でインストールする選択肢はなくなりました。
 - **最小限の設定**：`FILEHOP_BASE_URL`; ハブ利用時: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`。
 - **単体かファミリーか**：FileHop はアカウントなしで単体で動き、それだけで完全な変換ツールです。ハブがあれば HOP ID でサインインできます。
 - **Imperium なしの場合**：何も失われません。FileHop はファイルを保存せず、Imperium は稼働状況と数値を表示するだけです。

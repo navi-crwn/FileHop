@@ -1,9 +1,147 @@
 {
   "schema": 2,
   "sources": {
-    "FileHop": "1.4.0"
+    "FileHop": "1.5.0"
   },
   "entries": [
+    {
+      "kind": "tag",
+      "date": "2026-12-27T00:00:00Z",
+      "title": "Excel workbooks, iPhone photos and camera RAW files",
+      "url": "https://github.com/navi-crwn/FileHop/releases/tag/v1.5.0",
+      "id": "v1.5.0",
+      "app": "FileHop",
+      "repo": "FileHop",
+      "version": "1.5.0",
+      "summary": "FileHop now converts Excel workbooks, iPhone photos (HEIC), JPEG XL and camera RAW files, shows page pictures when you pick PDF pages, and keeps your list after a reload.",
+      "items": [
+        {
+          "type": "added",
+          "where": "Data, Excel workbooks",
+          "text": "An Excel file (.xlsx, also .xlsm) can now be converted to CSV, JSON, TSV or YAML in your browser. A workbook with one sheet gives one file; with several sheets, CSV and TSV give a ZIP with one file per sheet, and JSON and YAML give one file with each sheet under its name. Only the values are read: a formula gives its stored result, macros never run, and cells that look like formulas are made harmless in a CSV. A damaged or password-protected workbook, or one over 200 MB once unpacked, gets a plain message. The reader (read-excel-file, MIT, about 12 KB) is loaded only when a workbook is converted. Word, PowerPoint and OpenDocument files are still not supported, and the app says so. Reason: an Excel file used to show up as a ZIP with a \"not a readable ZIP\" error."
+        },
+        {
+          "type": "added",
+          "where": "Save to PixelHop, when it is off",
+          "text": "If you are signed in and \"Save to PixelHop\" is not turned on for this FileHop, a finished picture now has a small \"Where is Save to PixelHop?\" line. Opened, it says that saving straight to PixelHop is off here, that you can download the picture and upload it in PixelHop, and that the person who runs the site can turn it on, with a button to open your PixelHop when the family has one. Reason: the action was missing, with no hint why."
+        },
+        {
+          "type": "added",
+          "where": "PDF, page pictures in Pick pages",
+          "text": "Choosing \"Pick pages\" now shows a small picture of each page under the page box. Tap a page to add it or take it out, and the box updates (for example 1,3,5); typing in the box still works and the pictures follow it. The pictures are drawn in your browser, nothing is uploaded, and only the first 60 pages get one so a long document cannot slow the tab down. Reason: picking pages by number meant opening the PDF somewhere else first."
+        },
+        {
+          "type": "added",
+          "where": "Queue, Convert all to…",
+          "text": "When the list holds several kinds of files (pictures, PDFs, data, text), a \"Convert all to…\" menu next to Convert all sets one format for every file that can become it, and says how many files that is (a PDF becomes PNG or JPEG as one picture per page). Files that cannot become that format keep their own choice, and a short message says how many. Reason: a mixed list needed a click on every card."
+        },
+        {
+          "type": "added",
+          "where": "Your list, after a reload",
+          "text": "If you reload the page or close the tab by mistake, the files you added come back with the formats you picked, and a short message says so; convert them again to get the results. The files are kept in this browser only (never on a server), lists over 500 MB are not kept, and clearing the list removes them. Settings has a switch \"Keep my list after a reload\" to turn this off, and the privacy box says it in one sentence. Leaving the page while a result has not been downloaded now asks first. Reason: a reload used to empty the list without warning."
+        },
+        {
+          "type": "added",
+          "where": "Cards, convert again",
+          "text": "A finished card keeps the other formats under \"Also convert to:\". Picking one adds a new card for the same file right under it, and the first result stays downloadable. Reason: converting one file to a second format meant removing it and adding it again."
+        },
+        {
+          "type": "added",
+          "where": "Images, iPhone photos (HEIC)",
+          "text": "A HEIC or HEIF photo can now be converted to JPEG, PNG, WebP and the other image formats in Chrome, Edge and Firefox, not only in Safari. FileHop only reads HEIC, it never writes it. The small reader program is downloaded the first time you drop such a photo and is then kept by the browser. Reason: photos from an iPhone were the most common file people could not convert."
+        },
+        {
+          "type": "added",
+          "where": "Images, JPEG XL",
+          "text": "JPEG XL files can be opened and converted, and any image can be saved as JPEG XL with the quality slider. Reason: JPEG XL gives smaller files than JPEG at the same quality, but most browsers cannot read it."
+        },
+        {
+          "type": "added",
+          "where": "Images, camera RAW",
+          "text": "RAW files from cameras (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW) can be converted to JPEG, PNG, WebP and the rest. FileHop takes the JPEG preview that the camera stored inside the file and turns it the right way up. It does not develop the sensor data, and the card says \"preview stored in the RAW file\" so the result is not mistaken for a full development. Some cameras store a preview smaller than the photo (Sony about 1616 pixels wide). Reason: it is the quick way to get a usable picture out of a RAW file without special software."
+        },
+        {
+          "type": "added",
+          "where": "Images, GIF",
+          "text": "Any image can now be saved as GIF: one picture, up to 256 colours. An animated GIF that is converted keeps only its first picture, and the card says so under the format buttons. Reason: GIF was offered as input only."
+        },
+        {
+          "type": "added",
+          "where": "Cards, notes under the format buttons",
+          "text": "Choosing GIF or PDF for an image now shows one short line saying what to expect (one frame and 256 colours; one A4 page). The line for PDF existed in the code but had no text and was never shown. All nine languages are covered."
+        },
+        {
+          "type": "added",
+          "where": "Licenses and Engine settings",
+          "text": "The list of libraries now includes libheif (LGPL-3.0), libjxl, UTIF and gifenc, with a sentence saying libheif is a separate unchanged file that can be replaced."
+        },
+        {
+          "type": "changed",
+          "where": "Installing on your own server",
+          "text": "The installer now asks whether FileHop should join a HOP hub you already run or install a new HOP hub together with FileHop, and you can pick other apps to add. Installing FileHop on its own (--hub standalone) is no longer offered, and that option now says what to use instead. FileHop registers itself at the hub with php artisan hop:app-add and joins family.list, so there are no tinker lines to type and no hub .env to edit by hand. When an install that used to run on its own joins a hub, the installer first says what changes for signing in and copies the database. Updating keeps a standalone install running and offers to join a hub, and uninstalling takes FileHop off the hub."
+        },
+        {
+          "type": "changed",
+          "where": "Footer, \"Part of HEL.ink\"",
+          "text": "The footer and the dashboard sidebar now say \"Part of HEL.ink\" instead of \"Part of Hop Easy Link\", and the link goes to the HOP ID hub this FileHop is connected to (no link without a hub). The changelog page says the same. Reason: the family is called HEL.ink everywhere else."
+        },
+        {
+          "type": "changed",
+          "where": "HOP family links follow your hub",
+          "text": "The HOP family list in the footer and the dashboard sidebar, and the Help, Terms, Announcements and \"Part of\" links, now go to the HOP ID hub this FileHop is connected to and to the addresses that hub gives for its apps. Apps the hub hides or has paused are left out, and without a hub the family list is not shown. Reason: on a self-hosted family these links went to the public hel.ink apps instead of your own."
+        },
+        {
+          "type": "changed",
+          "where": "Send, one name",
+          "text": "The top bar, the sidebar, the dashboard card, the home page and the footer all call it \"Send to another device\" now (it was Send, Send to another device, Start sending, Open Send and Send between devices), and the tab title matches. The second Send button next to \"Choose files\" at the top of the home page is gone; Send stays in the top bar, in its own section below and in the footer. Reason: five names made it look like five different features."
+        },
+        {
+          "type": "changed",
+          "where": "Home page, wording",
+          "text": "The home page, the privacy box and the settings speak plainly: \"Your files never leave this device\" instead of \"Watch the Network tab\", \"Big files won't freeze the page\" instead of \"off the main thread\", \"Everything happens inside this browser tab\" instead of File API and blob URL, and \"Not supported yet: Word and Excel files, RAR and 7z archives, video and audio\" without pandoc, WASM or WebCodecs. \"Engine & settings\" is \"Settings\", the red \"Drop everything\" is \"Clear all files from this tab\", and the out-of-memory message no longer mentions a \"max width\" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing."
+        },
+        {
+          "type": "changed",
+          "where": "Home page, converter",
+          "text": "The list of your files now appears right under the drop area, in its own framed box, and the page scrolls to it when you add the first file. The explanations (\"Two things FileHop does\", \"Three steps\", formats) come after it, and an empty list is not shown on the home page. The extra \"Choose files\" button in \"Two things FileHop does\" is gone. Reason: the list used to appear in the middle of the marketing text, between two explanation sections."
+        },
+        {
+          "type": "changed",
+          "where": "Cards, result line",
+          "text": "A finished card now shows the name of the file you will download (for example photo.webp) next to its size, and \"pages\" and \"entries\" are translated (\"3 pages\", \"12 items inside\"). Reason: the result said only \"2.4 KB, 31% smaller\", so it was not clear what came out."
+        },
+        {
+          "type": "changed",
+          "where": "PDF, Merge",
+          "text": "Merge is no longer a button on each PDF card. With two or more PDFs in the list, the PDF group shows one button, \"Merge 3 PDFs into one\". It opens the merge order, where you drag the files (or use the arrows) into the order the pages should come out, then press \"Merge 3 PDFs\" or \"Don't merge\". A dropped PDF now starts with nothing chosen and says \"Choose what to do with this PDF\"; Convert all leaves it alone until you pick something. Reason: choosing Merge on one card failed with \"needs at least two PDFs\" while the other PDFs were quietly split into ZIP files, because every PDF started on Split."
+        },
+        {
+          "type": "changed",
+          "where": "Cards, type check",
+          "text": "The badge \"Name ≠ content\" is now \"Type doesn't match name\", and a line under the file name says what the name claims and what the file really is (for example: the name ends in .TXT, but the file inside is PNG). Reason: the symbol did not explain itself, and the explanation was only in a tooltip that phones never show."
+        },
+        {
+          "type": "fixed",
+          "where": "Cards, very large pictures",
+          "text": "Converting a very large picture (for example 12000 × 12000 pixels to JPEG XL) could fail with \"FileHop could not convert this file\" and the word \"unreachable\" under technical details. When the converter runs out of memory, the card now says the device ran out of memory and suggests a smaller image or closing other tabs. The original text is still under technical details."
+        },
+        {
+          "type": "fixed",
+          "where": "Cards, damaged PDFs and Office files",
+          "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card says Office documents are not supported yet and suggests saving the sheet as CSV. Reason: the old messages blamed the wrong thing."
+        },
+        {
+          "type": "fixed",
+          "where": "Cards, error messages",
+          "text": "A YAML file that could not be read showed the code err.yaml_parse instead of a sentence, and a few other failures showed a short code or an English message from a library. Every failure now shows a plain sentence in your language; the original text, when there is one, sits under \"Technical details\". A check now fails the build when the code asks for a sentence that is missing from the dictionary. Reason: a code tells you nothing about what to do next."
+        },
+        {
+          "type": "fixed",
+          "where": "Images, TIFF",
+          "text": "TIFF files could not be opened in Chrome, Edge and Firefox even though the formats section said they could: the card showed \"the browser could not decode this file\". FileHop now reads TIFF itself (uncompressed and LZW were tried). Reason: Safari is the only browser that opens TIFF, so everyone else was promised something that did not work."
+        }
+      ]
+    },
     {
       "kind": "tag",
       "date": "2026-11-16T00:00:00Z",

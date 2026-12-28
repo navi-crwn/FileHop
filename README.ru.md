@@ -138,7 +138,7 @@ internal/hop         HOP App Protocol v1, the same as NoteHop's
 | [Imperium](https://github.com/navi-crwn/Imperium) | Необязательно | Панель администратора для всего семейства; нужен хаб |
 | Шрифты и плитки семейства | Ничего устанавливать не нужно: загружаются с `hel.ink/hop-assets` | Без hel.ink: системные шрифты, без плавающих плиток |
 
-- **Порядок установки**: FileHop отдельно через `./install.sh`. Для входа через HOP ID сначала [хаб](https://github.com/navi-crwn/HEL.ink): `./install.sh --hub new` установит его рядом.
+- **Порядок установки**: `./install.sh` спрашивает, подключить ли FileHop к уже работающему хабу HOP (`--hub existing`) или установить [хаб](https://github.com/navi-crwn/HEL.ink) вместе с FileHop (`--hub new`). Установка FileHop отдельно больше не предлагается.
 - **Минимальные настройки**: `FILEHOP_BASE_URL`; с хабом: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`.
 - **Отдельно или в семействе**: FileHop работает отдельно вообще без учётных записей и уже является полноценным конвертером. С хабом можно входить через HOP ID.
 - **Без Imperium**: ничего не теряется: FileHop не хранит файлы, а Imperium лишь показывает его состояние и цифры.

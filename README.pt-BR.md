@@ -138,7 +138,7 @@ Tudo o que o FileHop precisa está em repositórios públicos: nenhum repositór
 | [Imperium](https://github.com/navi-crwn/Imperium) | Opcional | Painel de administração de toda a família; precisa do hub |
 | Fontes e blocos da família | Nada a instalar: carregados de `hel.ink/hop-assets` | Sem hel.ink: fontes do sistema, sem blocos flutuantes |
 
-- **Ordem de instalação**: o FileHop sozinho com `./install.sh`. Para login com HOP ID, primeiro o [hub](https://github.com/navi-crwn/HEL.ink): `./install.sh --hub new` instala um ao lado.
+- **Ordem de instalação**: o `./install.sh` pergunta se o FileHop deve entrar num hub HOP que você já tem (`--hub existing`) ou instalar o [hub](https://github.com/navi-crwn/HEL.ink) junto com o FileHop (`--hub new`). Instalar o FileHop sozinho não é mais oferecido.
 - **Configuração mínima**: `FILEHOP_BASE_URL`; com o hub: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`.
 - **Sozinho ou na família**: o FileHop funciona sozinho, sem nenhuma conta, e já é um conversor completo. Com um hub, as pessoas podem entrar com HOP ID.
 - **Sem o Imperium**: nada falta: o FileHop não guarda arquivos, e o Imperium só mostra a saúde e os números dele.
