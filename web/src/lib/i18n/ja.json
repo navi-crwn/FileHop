@@ -337,7 +337,7 @@
   "save.open_pixelhop": "PixelHop を開く",
   "save.err_no_account": "ログインした状態で一度 PixelHop を開いてから、もう一度試してください。",
   "save.err_quota_exceeded": "PixelHop の保存容量がいっぱいです。",
-  "save.err_too_large": "このファイルは PixelHop が受け付ける大きさ（{max}）を超えています。",
+  "save.err_too_large": "このファイルは PixelHop が受け付ける大きさを超えています。",
   "save.err_unsupported_type": "PixelHop はこの種類のファイルを受け付けません。",
   "save.err_rate_limited": "保存の回数が多すぎます。1分ほど待ってからやり直してください。",
   "save.err_not_signed_in": "PixelHop に保存するには、もう一度ログインしてください。",

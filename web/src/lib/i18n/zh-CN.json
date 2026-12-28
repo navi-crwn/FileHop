@@ -337,7 +337,7 @@
   "save.open_pixelhop": "打开 PixelHop",
   "save.err_no_account": "请先在已登录状态下打开一次 PixelHop，然后再试。",
   "save.err_quota_exceeded": "你的 PixelHop 存储空间已满。",
-  "save.err_too_large": "此文件超过 PixelHop 允许的大小（{max}）。",
+  "save.err_too_large": "此文件超过 PixelHop 允许的大小。",
   "save.err_unsupported_type": "PixelHop 不接受这种类型的文件。",
   "save.err_rate_limited": "保存太频繁。请等一分钟再试。",
   "save.err_not_signed_in": "请重新登录后再保存到 PixelHop。",

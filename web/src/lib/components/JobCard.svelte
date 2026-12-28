@@ -322,7 +322,7 @@
           {:else if px === 'done'}
             <span class="small ok-text" aria-live="polite">{i18n.t(pxDup ? 'save.duplicate' : 'save.done')} {#if pxLink}<a class="px-link" href={pxLink} target="_blank" rel="noopener">{i18n.t('save.open')}</a>{/if}</span>
           {:else}
-            <p class="err px-err" role="alert"><Icon name="alert" size={15} /><span>{i18n.t(saveErrorKey(pxErr), { max: fmtSize(account.pixelhop.max) })}</span></p>
+            <p class="err px-err" role="alert"><Icon name="alert" size={15} /><span>{i18n.t(saveErrorKey(pxErr))}</span></p>
             <span class="px-row">
               {#if pxErr === 'no_account' || pxErr === 'unsure'}<a class="mini secondary" href={account.pixelhop.url} target="_blank" rel="noopener">{i18n.t('save.open_pixelhop')}</a>{/if}
               <button class="mini" type="button" onclick={() => (px = 'confirm')}>{i18n.t('job.retry')}</button>

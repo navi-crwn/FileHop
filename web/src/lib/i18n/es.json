@@ -337,7 +337,7 @@
   "save.open_pixelhop": "Abrir PixelHop",
   "save.err_no_account": "Abre PixelHop una vez con la sesión iniciada y vuelve a intentarlo.",
   "save.err_quota_exceeded": "Tu almacenamiento de PixelHop está lleno.",
-  "save.err_too_large": "Este archivo supera lo que acepta PixelHop ({max}).",
+  "save.err_too_large": "Este archivo supera lo que acepta PixelHop.",
   "save.err_unsupported_type": "PixelHop no acepta este tipo de archivo.",
   "save.err_rate_limited": "Demasiados guardados. Espera un minuto e inténtalo de nuevo.",
   "save.err_not_signed_in": "Inicia sesión de nuevo para guardar en PixelHop.",

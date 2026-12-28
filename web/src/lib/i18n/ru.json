@@ -337,7 +337,7 @@
   "save.open_pixelhop": "Открыть PixelHop",
   "save.err_no_account": "Один раз откройте PixelHop, войдя в аккаунт, и повторите попытку.",
   "save.err_quota_exceeded": "Хранилище PixelHop заполнено.",
-  "save.err_too_large": "Файл больше, чем принимает PixelHop ({max}).",
+  "save.err_too_large": "Файл больше, чем принимает PixelHop.",
   "save.err_unsupported_type": "PixelHop не принимает этот тип файла.",
   "save.err_rate_limited": "Слишком много сохранений. Подождите минуту и повторите.",
   "save.err_not_signed_in": "Войдите снова, чтобы сохранять в PixelHop.",
