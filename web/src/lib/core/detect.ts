@@ -22,12 +22,12 @@ const SIGS: Sig[] = [
   { mime: 'image/webp', ext: 'webp', category: 'image', label: 'WebP', head: '52494646????????57454250565038' },
   { mime: 'image/tiff', ext: 'tiff', category: 'image', label: 'TIFF', head: '49492a00' },
   { mime: 'image/tiff', ext: 'tiff', category: 'image', label: 'TIFF', head: '4d4d002a' },
+  // the form for files over 4 GB, which nothing here can read: it is named, and offered what works for any file
+  { mime: 'image/tiff', ext: 'tiff', category: 'unknown', label: 'BigTIFF', head: '49492b000800' },
+  { mime: 'image/tiff', ext: 'tiff', category: 'unknown', label: 'BigTIFF', head: '4d4d002b0008' },
   { mime: 'image/x-icon', ext: 'ico', category: 'image', label: 'ICO', head: '00000100' },
   { mime: 'image/jxl', ext: 'jxl', category: 'image', label: 'JPEG XL', head: '0000000c4a584c200d0a870a' },
   { mime: 'image/jxl', ext: 'jxl', category: 'image', label: 'JPEG XL', head: 'ff0a' },
-  { mime: 'image/avif', ext: 'avif', category: 'image', label: 'AVIF', head: '????????6674797061766966', off: 0 },
-  { mime: 'image/heic', ext: 'heic', category: 'image', label: 'HEIC', head: '????????6674797068656963' },
-  { mime: 'image/heic', ext: 'heic', category: 'image', label: 'HEIC', head: '????????667479706d696631' },
   { mime: 'application/pdf', ext: 'pdf', category: 'pdf', label: 'PDF', head: '255044462d' },
   { mime: 'application/zip', ext: 'zip', category: 'archive', label: 'ZIP', head: '504b0304' },
   { mime: 'application/zip', ext: 'zip', category: 'archive', label: 'ZIP (empty)', head: '504b0506' },
@@ -113,6 +113,32 @@ function matchHead(head: string, hexed: string): boolean {
   return true;
 }
 
+/** AVIF and HEIC share one container with MP4. The brands at its start say which it is: `heix` is HEIC with 10 bits a
+    colour, `mif1` is any still picture, and then the brands after it tell. */
+function detectBrand(b: Uint8Array, ext: string): Detection | null {
+  const word = (p: number) => String.fromCharCode(...b.subarray(p, p + 4));
+  if (word(4) !== 'ftyp') return null;
+  const size = new DataView(b.buffer, b.byteOffset).getUint32(0);
+  const brands = [word(8)];
+  for (let p = 16; p + 4 <= Math.min(size, b.length); p += 4) brands.push(word(p));
+  const still = brands[0] === 'mif1' || brands[0] === 'msf1';
+  const is = (names: string[]) => (still ? brands : brands.slice(0, 1)).some(x => names.includes(x));
+  if (is(['avif', 'avis'])) return det('image/avif', 'avif', 'image', 'AVIF', ext === 'avif');
+  if (still || is(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'])) return det('image/heic', 'heic', 'image', 'HEIC', ext === 'heic' || ext === 'heif');
+  return null;
+}
+
+/** An SVG may open with a declaration, comments and a DOCTYPE before its first tag. */
+function looksLikeSvg(head: string, ext: string): boolean {
+  let s = head.trimStart();
+  for (let before = ''; before !== s;) {
+    before = s;
+    s = s.replace(/^(<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(\[[\s\S]*?\]\s*)?>)\s*/i, '');
+  }
+  // still inside one of them where the part that was read ends: the name decides
+  return /^<(\w+:)?svg[\s>]/i.test(s) || (ext === 'svg' && /^<[?!]/.test(s));
+}
+
 /** tar has "ustar" at 257; pick it up separately so the table stays readable */
 function isTar(b: Uint8Array): boolean {
   if (b.length < 265) return false;
@@ -135,10 +161,7 @@ function decodeHead(b: Uint8Array): string {
 function detectText(b: Uint8Array, name: string, whole: boolean): Detection | null {
   const ext = extOfName(name);
   const head = decodeHead(b);
-  if (head.trimStart().startsWith('<?xml') && /<svg[\s>]/i.test(head)) {
-    return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
-  }
-  if (/^\s*<svg[\s>]/i.test(head)) return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
+  if (looksLikeSvg(head, ext)) return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
 
   // a .json is JSON whatever its size; one that is broken then says "not valid JSON" instead of passing for text
   if (ext === 'json' || startsAsJson(head, whole)) return det('application/json', 'json', 'data', 'JSON', ext === 'json');
@@ -243,6 +266,9 @@ export async function detectFile(file: File): Promise<Detection> {
   if (XLSX_EXT.has(nameExt) && hexed.startsWith('d0cf11e0a1b11ae1')) {
     return { mime: XLSX_MIME, ext: 'xlsx', category: 'data', label: 'Excel', mismatch: false, confidence: 'high' };
   }
+
+  const picture = detectBrand(slice, nameExt);
+  if (picture) return picture;
 
   for (const sig of SIGS) {
     if (!sig.head) continue;

@@ -18,14 +18,15 @@ const here = new URL('.', import.meta.url).pathname;
 const dir = mkdtempSync(join(here, '.convert-test-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
-for (const rel of ['raw', 'features', 'actions', 'detect', 'decode', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/html', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
+for (const rel of ['raw', 'features', 'actions', 'detect', 'decode', 'frames', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/html', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
   const src = readFileSync(join(here, '../web/src/lib/core', `${rel}.ts`), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   writeFileSync(join(dir, rel.replace('run/', '') + '.mjs'), js.replace(/from '\.\.?\/(\w+)'/g, "from './$1.mjs'"));
 }
 writeFileSync(join(dir, 'run.mjs'), `export function throwIfAborted(s) { if (s.aborted) throw new Error('canceled'); }
 export const canceledError = () => new Error('canceled');`);
-writeFileSync(join(dir, 'engines.mjs'), ['decodeHeic', 'decodeJxl', 'decodeTiff', 'encodeJxl', 'encodeGif'].map(n => `export const ${n} = () => { throw new Error('no ${n} here'); };`).join('\n'));
+writeFileSync(join(dir, 'engines.mjs'), ['decodeHeic', 'decodeJxl', 'encodeJxl', 'encodeGif'].map(n => `export const ${n} = () => { throw new Error('no ${n} here'); };`).join('\n')
+  + `\nexport const decodeTiff = async (bytes, page = 0) => ({ data: new Uint8ClampedArray(4 * (page + 1)), width: page + 1, height: 1 });`);
 
 const load = name => import(pathToFileURL(join(dir, `${name}.mjs`)).href);
 const [detect, actions, errors, zip, data, text, archive, pdf, image, canvas] =
@@ -117,6 +118,60 @@ test('AVIF is written by the browser that can, and a PNG in its place is an erro
   await assert.rejects(convert(PNG, 'a.png', 'image:avif'), /avif_not_supported/);
   globalThis.OffscreenCanvas.prototype.convertToBlob = async ({ type }) => new Blob(['avif'], { type });
   assert.equal((await convert(PNG, 'a.png', 'image:avif')).res.name, 'a.avif');
+});
+
+/** a TIFF of pages without pixels; kind 1 marks a small copy, 4 a mask */
+function tiffOf(kinds, le = true) {
+  const b = Buffer.alloc(8 + kinds.length * 30);
+  const u16 = (v, p) => (le ? b.writeUInt16LE(v, p) : b.writeUInt16BE(v, p));
+  const u32 = (v, p) => (le ? b.writeUInt32LE(v, p) : b.writeUInt32BE(v, p));
+  b.write(le ? 'II' : 'MM'); u16(42, 2); u32(8, 4);
+  kinds.forEach((kind, i) => {
+    const p = 8 + i * 30;
+    u16(2, p); u16(254, p + 2); u16(4, p + 4); u32(1, p + 6); u32(kind, p + 10);
+    u16(256, p + 14); u16(3, p + 16); u32(1, p + 18); u16(100, p + 22);
+    u32(i + 1 < kinds.length ? p + 30 : 0, p + 26);
+  });
+  return b;
+}
+
+test('a TIFF of several pages becomes a PDF with all of them, and any other target says that it kept one', async () => {
+  fakeCanvas();
+  globalThis.ImageData = class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } };
+  const sizes = [];
+  const plain = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = async (x, o) => {
+    if (x instanceof File) throw new Error('no TIFF in this browser');
+    if (x.width) sizes.push(x.width);
+    return plain(x, o);
+  };
+  for (const le of [true, false]) {
+    sizes.length = 0;
+    const scan = tiffOf([0, 1, 0, 2, 4], le); // page, its small copy, page, page, a mask
+    const { res, bytes } = await convert(scan, 'scan.tif', 'image:pdf');
+    assert.equal((await PDFDocument.load(bytes)).getPageCount(), 3);
+    assert.deepEqual(sizes, [1, 3, 4], 'the pages in their order, without the copy and the mask');
+    assert.deepEqual(res.note, [{ key: 'job.pages', vars: { n: 3 } }]);
+    assert.deepEqual((await convert(scan, 'scan.tif', 'image:png')).res.note.slice(1), [{ key: 'note.first_only', vars: { n: 3 } }]);
+  }
+  for (const action of ['image:pdf', 'image:png']) assert.equal((await convert(tiffOf([0, 1]), 'one.tif', action)).res.note.length, 1, 'one page needs no note');
+});
+
+test('an animation says that only its first picture was converted', async () => {
+  fakeCanvas();
+  const chunk = (type, data, big) => { const h = Buffer.alloc(4); big ? h.writeUInt32BE(data.length) : h.writeUInt32LE(data.length); return big ? Buffer.concat([h, Buffer.from(type), data, Buffer.alloc(4)]) : Buffer.concat([Buffer.from(type), h, data, Buffer.alloc(data.length % 2)]); };
+  const frame = Buffer.from('2c00000000010001000002024401' + '00', 'hex');
+  const gif = n => Buffer.concat([Buffer.from('GIF89a'), Buffer.from('01000100800000' + '000000ffffff', 'hex'), Buffer.from('21f9040000000000', 'hex'), ...Array(n).fill(frame), Buffer.from(';')]);
+  const webp = n => { const body = Buffer.concat([Buffer.from('WEBP'), chunk('VP8X', Buffer.alloc(10)), ...Array(n).fill(chunk('ANMF', Buffer.alloc(17)))]); return chunk('RIFF', body); };
+  const png = n => { const actl = Buffer.alloc(8); actl.writeUInt32BE(n); return Buffer.concat([PNG.subarray(0, 33), chunk('acTL', actl, true), PNG.subarray(33)]); };
+  const avif = n => { const count = Buffer.alloc(4); count.writeUInt32BE(n); return Buffer.concat([Buffer.from('00000018', 'hex'), Buffer.from('ftypavis'), Buffer.from('00000000', 'hex'), Buffer.from('avismif1'), Buffer.from('00000014', 'hex'), Buffer.from('stsz'), Buffer.alloc(8), count]); };
+  for (const [make, name] of [[gif, 'a.gif'], [webp, 'a.webp'], [png, 'a.png'], [avif, 'a.avif']]) {
+    for (const action of ['image:jpeg', 'image:pdf']) {
+      assert.deepEqual((await convert(make(5), name, action)).res.note.slice(1), [{ key: 'note.first_only', vars: { n: 5 } }], `${name} ${action}`);
+      assert.equal((await convert(make(1), name, action)).res.note.length, 1, `${name} ${action}, one picture`);
+    }
+  }
+  assert.equal((await convert(PNG, 'b.png', 'image:jpeg')).res.note.length, 1);
 });
 
 /* ---- PDF ---- */

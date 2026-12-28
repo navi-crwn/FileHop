@@ -3,6 +3,7 @@
    page still loads nothing from any other site and a file never leaves the tab.
    Their licences are listed on the Licences page (App.svelte). */
 
+import { tiffPages } from './frames';
 import heifWasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url';
 import jxlDecWasmUrl from '@jsquash/jxl/codec/dec/jxl_dec.wasm?url';
 import jxlEncWasmUrl from '@jsquash/jxl/codec/enc/jxl_enc.wasm?url';
@@ -139,9 +140,11 @@ export async function encodeGif(px: Pixels): Promise<Uint8Array> {
 
 /* ---- TIFF, read only (UTIF.js, MIT). Chrome and Firefox have no TIFF decoder; Safari does. ---- */
 
-export async function decodeTiff(bytes: Uint8Array): Promise<Pixels> {
+/** One page of the file, the first unless told otherwise. */
+export async function decodeTiff(bytes: Uint8Array, page = tiffPages(bytes)[0] ?? 0): Promise<Pixels> {
   const { default: UTIF } = await import('utif2');
-  const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const whole = bytes.byteLength === bytes.buffer.byteLength;
+  const buf = (whole ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer;
   // UTIF's CMYK branch asks `window.UDOC`; a worker has no `window`, so give it an empty one just for this call
   const g = globalThis as { window?: unknown };
   const added = !('window' in g);
@@ -149,7 +152,8 @@ export async function decodeTiff(bytes: Uint8Array): Promise<Pixels> {
   try {
     const ifds = UTIF.decode(buf);
     if (!ifds.length) throw new Error('cannot_decode:tiff');
-    const ifd = ifds[0];
+    const ifd = ifds[page];
+    if (!ifd) throw new Error('cannot_decode:tiff');
     UTIF.decodeImage(buf, ifd);
     const rgba = UTIF.toRGBA8(ifd);
     if (!ifd.width || !ifd.height) throw new Error('cannot_decode:tiff');
