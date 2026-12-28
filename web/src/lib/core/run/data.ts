@@ -44,20 +44,26 @@ function typedCell(raw: string): Cell {
 }
 
 function csvTable(text: string, ext: string): Table {
-  const res = Papa.parse<string[]>(text, {
-    delimiter: ext === 'tsv' ? '\t' : '',
-    skipEmptyLines: 'greedy'
-  });
-  if (res.errors.length && res.data.length === 0) {
-    throw new Error(`csv_parse:${res.errors[0].message}`);
-  }
+  // Excel's own first line, "sep=;", names the separator and is no row
+  const sep = /^"?sep=([^\r\n])"?\1*(?:\r\n?|\n|$)/i.exec(text);
+  const body = sep ? text.slice(sep[0].length) : text;
+  // the separator is guessed from the lines that hold something
+  const delimiter = sep ? sep[1] : ext === 'tsv' ? '\t' : Papa.parse<string[]>(body, { preview: 10, skipEmptyLines: 'greedy' }).meta.delimiter;
+  const res = Papa.parse<string[]>(body, { delimiter });
   // a quote that is never closed swallows the rest of the file into one cell: an error, not a table of one row
   const open = res.errors.find(e => e.code === 'MissingQuotes');
   if (open) throw new Error(`csv_parse:a quote is not closed (row ${(open.row ?? 0) + 1})`);
-  const [head, ...rest] = res.data;
-  if (!head) return { headers: [], rows: [] };
+  // A row of empty cells is a row and stays. A line with nothing in it is one only in a table of one column, and
+  // never at the end. Above the column names nothing counts.
+  const lines = res.data;
+  const nothing = (r: string[]) => r.every(c => !c.trim());
+  while (lines.length && lines[lines.length - 1].length === 1 && nothing(lines[lines.length - 1])) lines.pop();
+  const first = lines.findIndex(r => !nothing(r));
+  const wide = widest(lines) > 1;
+  const [head, ...rest] = first < 0 ? [] : lines.slice(first).filter(r => !(wide && r.length === 1 && nothing(r)));
+  if (!head) throw new Error('csv_parse:nothing in it');
   // a row longer than the first one keeps its last cells, in columns named by their number
-  const headers = uniqHeaders(Array.from({ length: widest(res.data) }, (_, i) => String(head[i] ?? '')));
+  const headers = uniqHeaders(Array.from({ length: widest([head, ...rest]) }, (_, i) => String(head[i] ?? '')));
   const rows = rest.map(r => {
     const out: Cell[] = [];
     for (let i = 0; i < headers.length; i++) out.push(typedCell(r[i] ?? ''));

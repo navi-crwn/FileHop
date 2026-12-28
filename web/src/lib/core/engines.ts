@@ -105,7 +105,10 @@ export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array
   const options = { ...defaultOptions, quality, lossless: quality >= 100 };
   // The encoder may use 2 GB at most. At its normal effort a drawing of 12 megapixels already needs more, at
   // effort 3 there is room for about 20 megapixels (the file gets a little larger).
-  const efforts = px.width * px.height > 12_500_000 ? [3] : [defaultOptions.effort, 3];
+  const pixels = px.width * px.height;
+  const tooMany = (why: string) => new Error(`jxl_too_many_pixels:${Math.round(pixels / 1e6)} ${why}`);
+  if (pixels > 23_000_000) throw tooMany('megapixels'); // never worked, and took seconds to find out
+  const efforts = pixels > 12_500_000 ? [3] : [defaultOptions.effort, 3];
   let failure: unknown;
   for (const effort of efforts) {
     const mod = await loadJxlEncoder();
@@ -118,6 +121,7 @@ export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array
       jxlEnc = undefined; // a stopped encoder is broken: the next picture would fail in it as well
     }
   }
+  if (pixels > 19_000_000) throw tooMany('megapixels: out of memory'); // between about 20 and 23 it depends on the picture
   throw new Error(`out_of_memory:out of memory (${(failure as Error)?.message ?? failure})`);
 }
 

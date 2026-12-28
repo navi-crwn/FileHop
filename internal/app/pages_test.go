@@ -164,7 +164,7 @@ func TestFirstViewUsesTheAppsOwnWords(t *testing.T) {
 				return d[k]
 			}})
 			// with a hub address, so the Feedback words are looked up too
-			if err := tm.ExecuteTemplate(io.Discard, p.View, firstViewData{"EN", false, "https://hub.example/feedback", "https://hub.example", "", ""}); err != nil {
+			if err := tm.ExecuteTemplate(io.Discard, p.View, firstViewData{"EN", false, "https://hub.example/feedback", "https://hub.example", "", "", false}); err != nil {
 				t.Fatal(err)
 			}
 			for k := range missing {
@@ -211,6 +211,17 @@ func TestFirstViewLanguageAndUnknownRoutes(t *testing.T) {
 	h, body := get("/no-such-page", "", "")
 	if h.Get("X-Robots-Tag") != "noindex" || !strings.Contains(body, `<div class="hop-static app">`) {
 		t.Errorf("unknown route: %q, first view %v", h.Get("X-Robots-Tag"), strings.Contains(body, "hop-static"))
+	}
+	// it says that the address is no page, in the language of the visitor, and a page that exists does not
+	for _, lang := range changeLocales {
+		dict := appStrings(lang)
+		_, body = get("/no-such-page", lang, "")
+		if !strings.Contains(body, missingMark) || !strings.Contains(body, "<title>"+dict["missing.title"]+"</title>") || !strings.Contains(html.UnescapeString(body), dict["missing.body"]+"</p>") {
+			t.Errorf("%s: the unknown address does not say so", lang)
+		}
+		if _, body = get("/", lang, ""); strings.Contains(body, missingMark) || strings.Contains(html.UnescapeString(body), dict["missing.body"]) {
+			t.Errorf("%s: the home page says it does not exist", lang)
+		}
 	}
 }
 

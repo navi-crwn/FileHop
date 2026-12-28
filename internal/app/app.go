@@ -167,8 +167,8 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 			h.Set("Cache-Control", "private, no-cache") // in the visitor's language: never from a shared cache
 			body, known := a.shell(name, r, h)
 			if !known {
-				// Not a page of the app: a real 404, still wearing the shell so the app can show
-				// its own not-found screen (never a 200 for an address that is no page: soft 404).
+				// Not a page of the app: a real 404 (never a 200 for an address that is no page), with
+				// the home page under a sentence that says so.
 				w.WriteHeader(http.StatusNotFound)
 			}
 			if r.Method != http.MethodHead {

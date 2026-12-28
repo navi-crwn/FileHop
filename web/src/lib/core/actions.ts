@@ -111,7 +111,7 @@ export function targetsFor(cat: Category, ext: string): ActionId[] {
         return true;
       });
     case 'text':
-      return TEXT_TARGETS.filter(id => !(ext === 'md' && id === 'text:md'));
+      return TEXT_TARGETS.filter(id => !(ext === 'md' && id === 'text:md') && !(/^html?$/.test(ext) && id === 'text:html'));
     case 'archive':
       // RAR and 7z cannot be opened here, so there is nothing to list or repack
       return NOT_OPENED.has(ext) ? HASH_TARGETS : ['archive:list', 'archive:zip'];

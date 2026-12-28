@@ -144,6 +144,9 @@ const (
 // for a bare request and "?"+route for an explicit one.
 const unindexedKey = "!"
 
+// missingMark tells the app that the address is no page: it says so above its home page (App.svelte), as the first view does.
+const missingMark = `<meta name="filehop-missing" content="1">`
+
 // buildPages is the shell as each public route is served, per language (lang -> key -> page), with
 // the address of this installation (origin.go). An index.html that states no address is served as it is.
 func buildPages(index []byte, origin, hub, version string) map[string]map[string][]byte {
@@ -176,8 +179,12 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	if mode == modeUnindexed {
 		screen = "other"
 	}
+	title := p.Title
+	if mode == modeUnindexed {
+		title = "missing.title"
+	}
 	b := pageLangRe.ReplaceAllLiteral(index, []byte(`<html lang="`+lang+`">`))
-	if t := text(p.Title); t != "" {
+	if t := text(title); t != "" {
 		b = pageTitleRe.ReplaceAllLiteral(b, []byte("<title>"+t+"</title>"))
 		b = pageOGTitleRe.ReplaceAllLiteral(b, []byte(`<meta property="og:title" content="`+t+`">`))
 		b = pageOGAltRe.ReplaceAllLiteral(b, []byte(`<meta property="og:image:alt" content="`+t+`">`))
@@ -207,8 +214,11 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	if p.App && mode != modeUnindexed && origin != "" {
 		head += "\n" + appData(b, origin)
 	}
+	if mode == modeUnindexed {
+		head += "\n" + missingMark
+	}
 	b = bytes.Replace(b, []byte("</head>"), []byte(head+"\n</head>"), 1)
-	return bytes.Replace(b, []byte(pageMount), []byte(`<div id="root">`+firstView(p.View, lang, dict, langQuery(lang, mode == modeExplicit), hub, feedbackURL(hub, screen, version))+`</div>`), 1)
+	return bytes.Replace(b, []byte(pageMount), []byte(`<div id="root">`+firstView(p.View, lang, dict, langQuery(lang, mode == modeExplicit), hub, feedbackURL(hub, screen, version), mode == modeUnindexed)+`</div>`), 1)
 }
 
 // firstViewData is what firstview.html.tmpl reads.
@@ -219,11 +229,12 @@ type firstViewData struct {
 	Hub      string // the hub address, "" without one: the Privacy sentence and its link
 	NotePre  string // the Privacy sentence around its link (privacy.feedback)
 	NotePost string
+	Missing  bool // the address is no page: say so above the home page (answered with 404)
 }
 
 // firstView renders one view of firstview.html.tmpl in one language.
 // q is the query an internal link carries ("?lang=de" on a per-language address, else nothing).
-func firstView(view, lang string, dict map[string]string, q, hub, feedback string) string {
+func firstView(view, lang string, dict map[string]string, q, hub, feedback string, missing bool) string {
 	t := func(k string) string { return dict[k] }
 	partPre, partPost, _ := strings.Cut(t("footer.part_of"), "{name}")
 	hintPre, hintPost, _ := strings.Cut(t("drop.hint"), "{kbd}")
@@ -246,7 +257,7 @@ func firstView(view, lang string, dict map[string]string, q, hub, feedback strin
 		"family": func(size int) template.HTML { return template.HTML(familySlot(size)) },
 	})
 	var s strings.Builder
-	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), feedback, hub, notePre, notePost})
+	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), feedback, hub, notePre, notePost, missing})
 	if err != nil {
 		panic(err) // the template is part of the binary: a broken one fails the tests, never a request
 	}

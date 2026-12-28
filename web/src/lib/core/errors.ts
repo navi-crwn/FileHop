@@ -11,7 +11,7 @@ export const KNOWN_ERRORS = [
   'json_parse', 'csv_parse', 'yaml_parse', 'worker_crash', 'raw_no_preview',
   'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory',
   'xlsx_read', 'xlsx_too_big', 'file_unreadable', 'engine_missing',
-  'archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large', 'file_too_large'
+  'archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large', 'file_too_large', 'jxl_too_many_pixels'
 ] as const;
 
 /** codes that share another code's sentence */
@@ -68,6 +68,7 @@ export function errorInfo(error: string | undefined, category: string, fileName 
   // in a merge the protected PDF is often not the one whose card shows the message: name it
   if (head === 'pdf_encrypted' && rest && rest !== fileName) return { key: 'err.pdf_encrypted_in', detail: '', vars: { name: rest } };
   if (head === 'file_too_large') return { key: 'err.file_too_large', detail: '', largest: Number(rest) };
+  if (head === 'jxl_too_many_pixels') return { key: 'err.jxl_too_many_pixels', detail: '', vars: { n: String(parseInt(rest, 10)) } };
   if (NOT_LOADED.test(error)) return { key: 'err.engine_missing', detail: error };
   if ((KNOWN_ERRORS as readonly string[]).includes(head)) return { key: `err.${head}`, detail: '' };
   // An encoder that runs out of memory (a WebAssembly one stops with "unreachable") says so,

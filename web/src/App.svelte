@@ -13,7 +13,7 @@
   import { detectFile } from './lib/core/detect';
   import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
-  import { download, safeFileName } from './lib/util/format';
+  import { download, safeFileName, freeName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
   import { zipSync } from 'fflate';
   import Announcement from './lib/components/Announcement.svelte';
@@ -55,6 +55,8 @@
   const dash = typeof location !== 'undefined' && location.pathname.replace(/\/+$/, '') === '/dashboard';
   /* /send is the other half of the app: a file straight from one device to another. It sits in the
      same chrome as the dashboard, but needs no account, so guests get it too. */
+  // an address that is no page: the server answers 404 and marks the page (internal/app/pages.go)
+  const missing = typeof document !== 'undefined' && !!document.querySelector('meta[name="filehop-missing"]');
   const sendPage = typeof location !== 'undefined' && location.pathname.replace(/\/+$/, '') === '/send';
   let navOpen = $state(false);
   /* The Feedback link opens the HOP ID form in a new tab. With no hub address (a stand-alone install) it is empty and
@@ -149,7 +151,7 @@
   // The tab title follows too, so a bookmark made in Japanese does not read English.
   $effect(() => {
     void i18n.load(locale).then(() => {
-      document.title = i18n.t(dash ? 'dash.title' : sendPage ? 'send.title' : 'app.title');
+      document.title = i18n.t(dash ? 'dash.title' : sendPage ? 'send.title' : missing ? 'missing.title' : 'app.title');
     });
   });
 
@@ -588,15 +590,7 @@
     const tree: Record<string, Uint8Array> = {};
     const used = new Set<string>();
     for (const j of done) {
-      let name = safeFileName(queue.outName(j));
-      let i = 1;
-      while (used.has(name)) {
-        const dot = name.lastIndexOf('.');
-        name = dot > 0 ? `${name.slice(0, dot)}-${i}${name.slice(dot)}` : `${name}-${i}`;
-        i++;
-      }
-      used.add(name);
-      tree[name] = new Uint8Array(await j.result!.blob.arrayBuffer());
+      tree[freeName(safeFileName(queue.outName(j)), used)] = new Uint8Array(await j.result!.blob.arrayBuffer());
     }
     let zipped: Uint8Array;
     try {
@@ -629,9 +623,10 @@
     return true;
   }
 
+  // the same statuses queue.clearFinished() removes: failed and stopped cards go too
+  const finishedCount = $derived(jobs.filter(j => j.status === 'done' || j.status === 'error' || j.status === 'canceled' || j.status === 'merged').length);
   async function clearFinished(anchor?: Element | null) {
-    // the same statuses queue.clearFinished() removes: failed and stopped cards go too
-    const n = queue.jobs.filter(j => j.status === 'done' || j.status === 'error' || j.status === 'canceled' || j.status === 'merged').length;
+    const n = finishedCount;
     if (n === 0) return;
     const yes = await confirmAction({
       title: i18n.t('confirm.clear_title'),
@@ -859,7 +854,7 @@
                 <Icon name="download" size={16} />{i18n.t('queue.download_all')}
               </button>
             {/if}
-            <button class="tbtn" type="button" onclick={(e) => clearFinished(e.currentTarget)}>
+            <button class="tbtn" type="button" onclick={(e) => clearFinished(e.currentTarget)} disabled={!finishedCount}>
               {i18n.t('queue.clear_done')}
             </button>
           {/if}
@@ -1088,6 +1083,7 @@
 
   <main id="main">
     <div class="wrap">
+      {#if missing}<p class="missing" role="status"><Icon name="alert" size={17} />{i18n.t('missing.body')}</p>{/if}
       <section class="hero">
         <div class="hero-copy">
           <span class="eyebrow"><i></i>{i18n.t('hero.eyebrow')}</span>
