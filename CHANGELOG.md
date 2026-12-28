@@ -4,6 +4,8 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29 - Conversions that keep everything
+
 ### Added
 
 - **Converting, ZIP and GZIP for every file.** Each file in the list now has a second row, "The file as it is", with ZIP, GZIP and the checksums SHA-256, BLAKE3 and MD5. "Convert all to" has ZIP and GZIP too. Before, FileHop could open a GZIP but not make one, and a photo or a PDF had no ZIP and no checksum. The packed file is the same to the last byte, so a photo packed this way keeps its location, and the card says so. How large a file may be depends on the browser and the memory of your device: about 690 MB in Firefox and Safari, and about 1.3 GB in Chrome on a computer with 8 GB of memory.
