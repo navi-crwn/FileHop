@@ -78,13 +78,29 @@ check "a Docker install: the database in the mounted folder is copied" "$( [ $co
 ( cd "$d/app" && git_ reset -q --hard HEAD~1; rm -rf backups; echo 'services: {}' >compose.local.yml ); run --yes
 check "a Docker install whose data folder is unknown stops" "$( [ $code -ne 0 ] && ! updated && echo 1 || echo 0)"
 
+check "and never says there is nothing to copy" "$(grep -q 'nothing to copy' "$tmp/log" && echo 0 || echo 1)"
+printf 'services:\n  filehop:\n    volumes:\n      - filehop-data:/data\n' >"$d/app/compose.local.yml"; run --yes
+check "a Docker install with a named volume stops and names the path in .env" "$( [ $code -ne 0 ] && ! updated && grep -q ' /data/filehop.db' "$tmp/log" && ! grep -q 'nothing to copy' "$tmp/log" && echo 1 || echo 0)"
+rm "$d/app/compose.local.yml"; run --yes
+check "the same without compose.local.yml: stops with the reason" "$( [ $code -ne 0 ] && ! updated && grep -q ' /data/filehop.db' "$tmp/log" && echo 1 || echo 0)"
+cp "$root/uninstall.sh" "$d/app/"; ( cd "$d/app" && bash ./uninstall.sh --yes --dry-run </dev/null ) >"$tmp/log" 2>&1; code=$?
+check "uninstall.sh there: says that the data folder is not known, and does not end without a word" "$( [ $code -eq 0 ] && grep -q 'Will keep:.*the data folder' "$tmp/log" && echo 1 || echo 0)"
+rm "$d/app/uninstall.sh"; run --yes --no-backup
+check "--no-backup goes on there too" "$( [ $code -eq 0 ] && updated && echo 1 || echo 0)"
+
+setup nosetting; : >"$d/app/.env"; echo inthefolder >"$d/app/filehop.db"
+sqlite "$good"; run --yes
+check "no FILEHOP_DB in .env: the file the server uses then is copied" "$( [ $code -eq 0 ] && updated && grep -q inthefolder "$d"/app/backups/*.db && echo 1 || echo 0)"
+setup nosettingdocker; docker_paths; : >"$d/app/.env"; sed -i.bak "s#$d/app/data#./data#" "$d/app/compose.local.yml"; run --yes
+check "the same in Docker, with a relative folder" "$( [ $code -eq 0 ] && updated && grep -q '^database' "$d"/app/backups/*.db && echo 1 || echo 0)"
+
 # install.sh copies the database before an app that ran on its own joins a hub: same rule, and before the hub is
 # touched. The two pieces are taken out of the script: finding the database, and copying it.
 join() {
   { echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; warn() { echo "$*"; }; die() { echo "$*"; exit 1; }'
     sed -n 's/^get_env() .*/&/p; /^hub_join_backup() {/,/^}/p' "$root/install.sh"
     echo "APP=FileHop HOP_SLUG=filehop JOINING=1 DRY=0 DIR=$d/app DATA=$d/app/elsewhere"
-    grep -E '^(JOIN_DB=|case "\$JOIN_DB")' "$root/install.sh"
+    sed -n '/^find_db() {/,/^}/p; /^no_db_yet() /p; /^JOIN_DB=/p' "$root/install.sh"
     echo 'hub_join_backup; echo went on'; } >"$d/app/join.sh"
   ( cd "$d/app" && PATH="${P:-$tmp/bin:$PATH}" bash join.sh ) >"$tmp/log" 2>&1; code=$?
 }
@@ -99,7 +115,11 @@ check "a Docker install is copied too (and stops when that fails)" "$(stopped &&
 sqlite "$good"; join
 check "a Docker install with a good copy joins" "$( [ $code -eq 0 ] && grep -q 'went on' "$tmp/log" && grep -q '^database' "$d"/app/backups/*.db && echo 1 || echo 0)"
 rm -r "$d/app/backups" "$d/app/compose.local.yml"; join
-check "a Docker install whose data folder is unknown stops" "$(stopped && echo 1 || echo 0)"
+check "a Docker install whose data folder is unknown stops, with the reason" "$(stopped && grep -q 'did not join' "$tmp/log" && echo 1 || echo 0)"
+printf '    volumes:\n      - filehop-data:/data\n' >"$d/app/compose.local.yml"; join
+check "so does one with a named volume, and it never says there is nothing to copy" "$(stopped && grep -q 'did not join' "$tmp/log" && ! grep -q 'nothing to copy' "$tmp/log" && echo 1 || echo 0)"
+rm "$d/app/compose.local.yml"; echo "FILEHOP_DB=$d/app/data/new.db" >"$d/app/.env"; join
+check "never started: says there is nothing to copy and goes on" "$( [ $code -eq 0 ] && grep -q 'nothing to copy' "$tmp/log" && grep -q 'went on' "$tmp/log" && echo 1 || echo 0)"
 check "the copy comes before the hub is installed or told" "$(awk '/^hub_join_backup /{c=NR} /^  hub_install_new$/{n=NR} /^hub_register /{r=NR} END{exit !(c && c<n && c<r)}' "$root/install.sh" && echo 1 || echo 0)"
 check "no help text offers the standalone mode that is gone" "$(grep -q 'new | standalone' "$root"/install.sh "$root"/update.sh "$root"/uninstall.sh && echo 0 || echo 1)"
 

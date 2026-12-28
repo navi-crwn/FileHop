@@ -216,7 +216,7 @@ hub_join_backup() {
   [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] || return 0
   if [ ! -f "$JOIN_DB" ]; then
     # never started: nothing to copy. A folder this account cannot look into is another matter.
-    if [ -d "$(dirname "$JOIN_DB")" ] && [ -x "$(dirname "$JOIN_DB")" ]; then warn "There is no database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
+    if no_db_yet "$JOIN_DB"; then warn "There is no database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
     die "The database at $JOIN_DB cannot be reached from here, so it cannot be copied first. $APP did not join the hub."
   fi
   local out; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
@@ -387,9 +387,22 @@ URL="${URL%/}"
 ask DATA "Where should the database live (sign-ins only; files never reach the server)?" "$DIR/data"
 hub_questions
 hub_join_check   # an install that ran on its own: say what changes when it joins
-JOIN_DB=""; [ "$JOINING" = 1 ] && JOIN_DB="$(get_env "$DIR/.env" FILEHOP_DB)"
-# in docker the .env has the path inside the container; the file itself is in the folder that is mounted there
-case "$JOIN_DB" in /data/*) MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$DIR/compose.local.yml" 2>/dev/null | head -1)"; JOIN_DB="${MNT:-/data}/${JOIN_DB#/data/}" ;; esac
+# Where the database of the install in folder $1 is on this computer. In docker the .env has the path inside the
+# container, and the file is in the folder that compose.local.yml mounts there. Without that file /data/... is kept as
+# it stands: it may be a real folder here, but when no database is in it, nobody can say that there is none.
+find_db() {
+  local mnt; DB_UNSURE=0
+  FOUND_DB="$(get_env "$1/.env" FILEHOP_DB)" || FOUND_DB=""
+  if [ -z "$FOUND_DB" ]; then if [ -f "$1/compose.local.yml" ]; then FOUND_DB=/data/filehop.db; else FOUND_DB=filehop.db; fi; fi   # the server's own defaults
+  case "$FOUND_DB" in /data/*)
+    mnt="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$1/compose.local.yml" 2>/dev/null | head -1)" || mnt=""
+    if [ -n "$mnt" ]; then FOUND_DB="$mnt/${FOUND_DB#/data/}"; else DB_UNSURE=1; fi ;;
+  esac
+  case "$FOUND_DB" in /*) ;; *) FOUND_DB="$1/${FOUND_DB#./}" ;; esac
+}
+# Only a folder that can be looked into, and that is surely the right one, can show that there is no database yet.
+no_db_yet() { [ "$DB_UNSURE" = 0 ] && [ -d "$(dirname "$1")" ] && [ -x "$(dirname "$1")" ]; }
+JOIN_DB=""; if [ "$JOINING" = 1 ]; then find_db "$DIR"; JOIN_DB="$FOUND_DB"; fi
 RUN_DEFAULT=foreground
 choose RUN "How will it run?" "$RUN_DEFAULT" foreground systemd docker none
 if [ "$RUN" = docker ] && [ "$HAVE_DOCKER" = 0 ]; then die "Docker is not available here. Choose foreground or systemd, or install Docker."; fi
@@ -468,6 +481,10 @@ exec ./bin/filehop
 START
   chmod +x start.sh
   if [ "$RUN" = docker ]; then
+    # The image runs as a user of its own, who may not write into the data folder made here, and then the server stops
+    # at once. So it runs as the owner of the database, or of the folder when there is none yet.
+    OWN="$DATA"; [ -f "$DATA/filehop.db" ] && OWN="$DATA/filehop.db"
+    RUN_AS="$(stat -c '%u:%g' "$OWN" 2>/dev/null || stat -f '%u:%g' "$OWN")"
     cat >compose.local.yml <<COMPOSE
 # Written by install.sh. Start: docker compose -f compose.local.yml up -d --build
 services:
@@ -476,8 +493,7 @@ services:
       context: .
       args:
         VERSION: "$VERSION"
-    # your own account, because the data folder below is yours: the image's user could not write in it
-    user: "$(id -u):$(id -g)"
+    user: "$RUN_AS"
     restart: unless-stopped
     ports:
       - "127.0.0.1:$PORT:8080"

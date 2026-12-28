@@ -1552,3 +1552,19 @@ test('the stand-in for Helvetica and Arial is the OFL release, with its licence 
   assert.deepEqual(wasm.filter(f => !f.startsWith('LICENSE')).sort(), ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']);
   assert.ok(['LICENSE_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_QCMS'].every(f => wasm.includes(f)));
 });
+
+test('the Docker image gets every file the server embeds, and a data folder it may write in', () => {
+  const root = new URL('../', import.meta.url);
+  const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
+  const goStage = dockerfile.split(/^FROM /m).find(s => s.startsWith('golang'));
+  const copied = [...goStage.matchAll(/^COPY (?:--\S+ )?(.+) \S+$/gm)].flatMap(m => m[1].split(' ')).map(p => p.replace(/^\/src\//, ''));
+  const embeds = [...readFileSync(new URL('web/embed.go', root), 'utf8').matchAll(/^\/\/go:embed (\S+)/gm)]
+    .map(m => 'web/' + m[1].replace(/^all:/, '').replace(/\/\*.*$/, ''));
+  assert.equal(embeds.length, 3);
+  for (const path of embeds) assert.ok(copied.includes(path), `${path} is not copied for the Go build`);
+  assert.match(dockerfile, /COPY --from=go --chown=65532:65532 \/data \/data/);
+  // the installer mounts a folder of the person who runs it, so the program runs as its owner
+  const install = readFileSync(new URL('install.sh', root), 'utf8');
+  assert.match(install, /RUN_AS="\$\(stat -c '%u:%g' "\$OWN"/);
+  assert.match(install, /^ {4}user: "\$RUN_AS"$/m);
+});
