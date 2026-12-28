@@ -32,7 +32,7 @@ FileHop 是一个可以自己部署的文件转换器。把文件拖到页面上
 curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh | bash
 ```
 
-如果是克隆下来的仓库：`./install.sh`。用 `./update.sh` 更新，用 `./uninstall.sh` 卸载。加上 `--yes` 会接受所有默认选项；`--help` 会列出全部参数。
+如果是克隆下来的仓库：`./install.sh`。用 `./update.sh` 更新，用 `./uninstall.sh` 卸载。加上 `--yes` 会接受所有默认选项；`--help` 会列出全部参数。你可以随时再次运行 `install.sh`：hub、端口、地址、数据库和运行方式都会保留；如果要从空数据库开始，脚本会先询问。
 
 ## 它能转换什么
 
@@ -108,7 +108,7 @@ web/src/App.svelte (queue UI)
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
                      ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
-                     ├── run/archive.ts            fflate + a ustar reader
+                     ├── run/archive.ts            fflate, with our own reader and writer for the ZIP directory and TAR (core/zip.ts)
                      └── run/hash.ts               hash-wasm, 8 MB chunks
 
 cmd/filehop          the server: web/dist embedded, headers, HOP ID sign-in, /hop/*

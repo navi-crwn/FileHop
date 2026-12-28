@@ -32,7 +32,7 @@ Se instala con un solo comando. El script revisa tu equipo, te hace unas pregunt
 curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh | bash
 ```
 
-Desde un clon: `./install.sh`. Actualiza con `./update.sh` y desinstala con `./uninstall.sh`. Añade `--yes` para aceptar todos los valores por defecto; `--help` muestra las opciones.
+Desde un clon: `./install.sh`. Actualiza con `./update.sh` y desinstala con `./uninstall.sh`. Añade `--yes` para aceptar todos los valores por defecto; `--help` muestra las opciones. Puedes volver a ejecutar `install.sh` cuando quieras: conserva el hub, el puerto, la dirección, la base de datos y la forma de ejecución, y pregunta antes de empezar con una base de datos vacía.
 
 ## Qué convierte
 
@@ -108,7 +108,7 @@ web/src/App.svelte (queue UI)
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
                      ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
-                     ├── run/archive.ts            fflate + a ustar reader
+                     ├── run/archive.ts            fflate, with our own reader and writer for the ZIP directory and TAR (core/zip.ts)
                      └── run/hash.ts               hash-wasm, 8 MB chunks
 
 cmd/filehop          the server: web/dist embedded, headers, HOP ID sign-in, /hop/*
