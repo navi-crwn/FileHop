@@ -136,7 +136,7 @@ async function merge(ctx: RunCtx): Promise<JobResult> {
     onProgress(i / (files.length + 1), 'merge');
   }
   out.setProducer('FileHop');
-  out.setCreator('FileHop — processed in the browser');
+  out.setCreator('FileHop (processed in the browser)');
   onProgress(0.9, 'save');
   const bytes = await out.save();
   return {
