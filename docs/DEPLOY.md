@@ -50,8 +50,9 @@ Then deploy the hub as usual; the deploy runs
 `filehop` row to `apps` with the `events` capability.
 
 Imperium reads `/hop/health`, `/hop/manifest`, `/hop/stats` and
-`/hop/users/{sub}` signed as `imperium` with the same secret; it needs its own
-entry for FileHop (an Imperium change, not part of this repo).
+`/hop/users/{sub}` signed as `imperium` with the same secret. It takes the
+address and the secret from the hub's list of apps, so there is nothing to set
+in Imperium itself.
 
 ## 4. Check
 

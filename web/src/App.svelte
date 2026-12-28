@@ -4,20 +4,21 @@
   import JobCard from './lib/components/JobCard.svelte';
   import FormatRing from './lib/components/FormatRing.svelte';
   import SettingsDrawer from './lib/components/SettingsDrawer.svelte';
+  import { modal } from './lib/modal';
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
-  import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
+  import { fileOf, snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, forgetAccountFiles, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
-  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
+  import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
-  import { download, safeFileName } from './lib/util/format';
+  import { download, safeFileName, freeName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
   import { zipSync } from 'fflate';
   import Announcement from './lib/components/Announcement.svelte';
   import { feedbackUrl, hubBase } from './lib/feedback';
-  import { account, loadAccount, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
+  import { account, accountMark, loadAccount, type Who, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
 
   /* The other HOP apps, in family order, with the names and marks the family manifest (hop-assets apps.json)
      gives. Their addresses are never written here: the server reads them from this installation's hub
@@ -54,6 +55,8 @@
   const dash = typeof location !== 'undefined' && location.pathname.replace(/\/+$/, '') === '/dashboard';
   /* /send is the other half of the app: a file straight from one device to another. It sits in the
      same chrome as the dashboard, but needs no account, so guests get it too. */
+  // an address that is no page: the server answers 404 and marks the page (internal/app/pages.go)
+  const missing = typeof document !== 'undefined' && !!document.querySelector('meta[name="filehop-missing"]');
   const sendPage = typeof location !== 'undefined' && location.pathname.replace(/\/+$/, '') === '/send';
   let navOpen = $state(false);
   /* The Feedback link opens the HOP ID form in a new tab. With no hub address (a stand-alone install) it is empty and
@@ -96,6 +99,7 @@
   let licensesOpen = $state(false);
   let toast = $state('');
   let dragging = $state(false);
+  let sender = $state<{ add(files: File[]): boolean }>(); // the Send page
   let dragPoint = $state({ x: 0, y: 0 });
   let dragCategory = $state<Category | null>(null);
   let dragExt = $state('');
@@ -112,7 +116,7 @@
   let acctEl = $state<HTMLDetailsElement | undefined>();
 
   const pool = new Pool();
-  const queue = new Queue(pool, { onChange: () => bump() });
+  const queue = new Queue(pool, { onChange: () => bump(), member: () => (account.ready ? account.signedIn && accountMark(account.email) : undefined) });
 
   function bump() { version++; }
 
@@ -147,7 +151,7 @@
   // The tab title follows too, so a bookmark made in Japanese does not read English.
   $effect(() => {
     void i18n.load(locale).then(() => {
-      document.title = i18n.t(dash ? 'dash.title' : sendPage ? 'send.title' : 'app.title');
+      document.title = i18n.t(dash ? 'dash.title' : sendPage ? 'send.title' : missing ? 'missing.title' : 'app.title');
     });
   });
 
@@ -224,46 +228,132 @@
     savePrefs();
   });
 
-  /* The kept list: put back on load, written again (debounced) on every change, removed when
-     the list is empty or the setting is off. Nothing is written before the old list is read. */
+  // the settings are the browser's, not the tab's: a change in another tab holds here too
+  function onStorage(e: StorageEvent) {
+    if (e.key === 'filehop-prefs') loadPrefs();
+    if (e.key === MEMBER && e.newValue !== (inUse || null)) void recheck(); // another tab saw a sign-out, or another account
+  }
+
+  /* The kept list (persist.ts): this tab's own is put back on load and written again within 300 ms of every change;
+     it goes when the list is empty or the setting is off. Nothing is written before the old list is read, and
+     /send, which shows no list, never writes one: it would replace the kept list with an empty one. */
   let saveTimer: number | undefined;
+  let kept = true; // false: a reload would lose this list (setting off, over the size limit, no storage)
   $effect(() => {
     void version;
-    const keep = keepQueue;
-    if (restoring) return;
-    clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => { void saveQueue(keep ? snapshotJobs(queue.jobs) : []); }, 300);
+    void keepQueue;
+    if (restoring || sendPage || saveTimer) return; // one that is waiting takes this change along: progress never puts it off
+    saveTimer = window.setTimeout(async () => {
+      saveTimer = undefined;
+      const keep = keepQueue;
+      const list = keep ? snapshotJobs(inUse === undefined ? queue.jobs : queue.jobs.filter(fileOf(inUse))) : [];
+      kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
+    }, 300);
   });
 
   onMount(() => {
+    const who = askWho();
     void (async () => {
-      if (!sendPage && keepQueue) {
-        const saved = await loadQueue();
-        if (saved.length && queue.jobs.length === 0) {
-          const back = queue.restore(saved);
-          bump();
-          if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
-        }
-      } else if (!keepQueue) {
-        void clearSavedQueue();
+      if (!keepQueue) await forgetLists();
+      else if (sendPage) await holdList();
+      else {
+        let saved = await loadQueue();
+        // files of an account are shown only once it is clear that it has not signed out since, and that no other is in use
+        if (saved.some(s => s.acct) && (await who) !== 'unknown') saved = saved.filter(fileOf(inUse ?? false));
+        const back = queue.restore(saved);
+        if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
       }
       restoring = false;
       bump();
     })();
   });
 
+  /** "Keep my list after a reload": switched off, nothing stays stored, of this tab or any other. */
+  function setKeep(v: boolean) {
+    keepQueue = v;
+    if (!v) void forgetLists();
+  }
+
   // results that were never downloaded would be lost: ask before the page goes away
   function onBeforeUnload(e: BeforeUnloadEvent) {
-    if (unsavedResults(queue.jobs) > 0 || (!keepQueue && queue.jobs.length > 0)) {
+    if (unsavedResults(queue.jobs) > 0 || ((!keepQueue || !kept) && queue.jobs.length > 0)) {
       e.preventDefault();
       e.returnValue = '';
     }
   }
 
   // who is signed in (HOP ID); a guest keeps the whole app
+  let asked: Promise<Who> | undefined;
+  /** The first question to the server on this page, asked once. */
+  const askWho = () => (asked ??= loadAccount().then(who => settle(who, false)));
+
+  /* After signing out, or once another account is in use, nothing of the account stays: not its name, not the files
+     added while signed in, not their kept copy. That holds for this page when Back brings it out of the browser's cache, and for every other open tab.
+     Files a guest added stay, and an answer that settles nothing ("unknown") changes nothing. */
+  const MEMBER = 'filehop-member'; // localStorage: the account in use here (accountMark); a change tells the other tabs
+  let inUse = $state<string | false>(); // the same, as the server said last; false: a guest. Files of any other account are not stored
+
+  async function settle(who: Who, wasMember: boolean, cameBack = false): Promise<Who> {
+    if (who === 'unknown') return who;
+    const now = who === 'member' && accountMark(account.email);
+    const same = inUse === now;
+    inUse = now;
+    for (const j of queue.jobs) j.acct ??= now;
+    try { if (now) localStorage.setItem(MEMBER, now); else localStorage.removeItem(MEMBER); } catch { /* storage blocked: the other tabs ask when they are looked at */ }
+    if (now) {
+      if (same) return who;
+      // another account is another person: here a result that was not downloaded goes too
+      const others = queue.jobs.filter(j => !fileOf(now)(j));
+      for (const j of others) queue.remove(j);
+      if (others.length) { bump(); showToast(i18n.t('account.switched')); }
+      await forgetAccountFiles(now);
+      return who;
+    }
+    // Leaving with such a result was confirmed already, so a page that came back keeps none.
+    const stays = (j: Job) => !cameBack && (j.status === 'running' || unsavedResults([j]) > 0);
+    const files = queue.jobs.filter(j => j.acct);
+    const staying = files.some(stays); // another tab signed out, but a result here was not downloaded and exists nowhere else
+    for (const j of files) if (!stays(j)) queue.remove(j);
+    bump();
+    if (staying && wasMember) showToast(i18n.t('account.signed_out'));
+    if (!staying && dash) location.replace(wasMember ? '/' : '/auth/sso?next=%2Fdashboard'); // the dashboard is for an account
+    await forgetAccountFiles(false);
+    return who;
+  }
+
+  let asking: Promise<unknown> | undefined;
+  function recheck(cameBack = false): Promise<unknown> {
+    const wasMember = account.signedIn;
+    if (!wasMember && !queue.jobs.some(j => j.acct)) return Promise.resolve();
+    return (asking ??= loadAccount(true).then(who => settle(who, wasMember, cameBack)).finally(() => { asking = undefined; }));
+  }
+
+  onMount(() => {
+    const look = () => { if (!document.hidden) void recheck(); };
+    const cover = (on: boolean) => { document.documentElement.style.visibility = on ? 'hidden' : ''; };
+    // the browser may keep this page for the Back button: it goes covered, and is uncovered when the server has answered
+    const leave = () => { if (account.signedIn || queue.jobs.some(j => j.acct)) cover(true); };
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const late = setTimeout(() => cover(false), 4000); // no answer is not a sign-out
+      // a question already on its way (the page became visible) knows nothing about coming back: ask after it
+      void Promise.resolve(asking).then(() => recheck(true)).finally(() => { clearTimeout(late); cover(false); });
+    };
+    addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    addEventListener('pagehide', leave);
+    addEventListener('pageshow', back);
+    return () => {
+      removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+      removeEventListener('pagehide', leave);
+      removeEventListener('pageshow', back);
+    };
+  });
+
   onMount(() => {
     const justBack = takeRecheckMark();
-    void loadAccount().then(() => {
+    void askWho().then(() => {
       // a session the hub has not vouched for lately: ask it once, quietly, on this page load only
       // (never when files are queued or a conversion runs: leaving the page would drop them; the next load checks)
       if (!dash && !justBack && account.stale && queue.jobs.length === 0 && !running) recheckQuietly('/');
@@ -272,9 +362,9 @@
     if (code) showToast(i18n.t('auth.err_' + code));
   });
 
-  // the dashboard is for a signed-in account: if the session is gone, go through the hub and come back
+  // the dashboard is for a signed-in account: a session the hub has not vouched for lately goes through the hub and back
   $effect(() => {
-    if (dash && account.ready && !account.signedIn && account.sso) location.replace('/auth/sso?next=%2Fdashboard');
+    if (dash && account.ready && account.stale) location.replace('/auth/sso?next=%2Fdashboard');
   });
 
   // count the network requests this tab makes, so the claim is checkable
@@ -293,25 +383,33 @@
 
   /* --------------------------------------------------------------- helpers */
 
-  function showToast(msg: string) {
+  function showToast(msg: string, ms = 2200) {
     toast = msg;
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => (toast = ''), 2200);
+    toastTimer = window.setTimeout(() => (toast = ''), ms);
   }
 
   /* ------------------------------------------------------------- add files */
 
   async function addFiles(files: File[]) {
     if (!files.length) return;
+    if (sendPage) {
+      // here they go to the other device, never into the list of the converter
+      if (!sender?.add(files)) showToast(i18n.t('send.connect_first'), 6000);
+      return;
+    }
     const wasEmpty = queue.jobs.length === 0;
-    const added = await queue.add(files);
+    let unreadable = 0;
+    const added = await queue.add(files, n => (unreadable = n));
     bump();
     // on the home page the queue appears under the hero: bring it into view the first time
     if (wasEmpty && added.length && !dash && !sendPage) {
       await tick();
       document.getElementById('convert')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
-    if (!added.length) {
+    if (added.length + unreadable === files.length && unreadable) {
+      showToast(i18n.t('toast.unreadable', { n: unreadable }), 6000);
+    } else if (!added.length) {
       showToast(i18n.t('toast.limit', { added: 0, total: files.length }));
     } else if (added.length < files.length) {
       // the 50-file cap is a product rule, not a browser limit: say it plainly
@@ -377,7 +475,7 @@
 
   let previewTimer: number | undefined;
   async function previewDrag(dt: DataTransfer | null) {
-    if (!dt) return;
+    if (!dt || sendPage) return; // Send has no formats to choose from
     clearTimeout(previewTimer);
     previewTimer = window.setTimeout(async () => {
       // reading the first item's name is allowed during drag; the bytes are not
@@ -399,7 +497,7 @@
     if (files.length) {
       // the ring item took the drop: add the files and set the chosen target
       void (async () => {
-        const added = await queue.add(files);
+        const added = await queue.add(files, n => showToast(i18n.t('toast.unreadable', { n }), 6000));
         for (const j of added) {
           queue.setAction(j, id);
         }
@@ -502,17 +600,15 @@
     const tree: Record<string, Uint8Array> = {};
     const used = new Set<string>();
     for (const j of done) {
-      let name = safeFileName(queue.outName(j));
-      let i = 1;
-      while (used.has(name)) {
-        const dot = name.lastIndexOf('.');
-        name = dot > 0 ? `${name.slice(0, dot)}-${i}${name.slice(dot)}` : `${name}-${i}`;
-        i++;
-      }
-      used.add(name);
-      tree[name] = new Uint8Array(await j.result!.blob.arrayBuffer());
+      tree[freeName(safeFileName(queue.outName(j)), used)] = new Uint8Array(await j.result!.blob.arrayBuffer());
     }
-    const zipped = zipSync(tree, { level: 6 });
+    let zipped: Uint8Array;
+    try {
+      zipped = zipSync(tree, { level: 6 });
+    } catch { // no room for one big archive: each file can still be saved on its own
+      showToast(i18n.t('toast.zip_failed'), 6000);
+      return;
+    }
     for (const j of done) j.downloaded = true;
     download(new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }), `filehop-${stamp()}.zip`);
   }
@@ -528,16 +624,19 @@
         danger: true,
         anchor
       });
-      if (!yes) return;
+      if (!yes) return false;
     }
     queue.clearAll();
+    void saveQueue([]); // at once, and on /send too, where this tab's kept list is not on screen
     bump();
     showToast(i18n.t('privacy.cleared'));
+    return true;
   }
 
+  // the same statuses queue.clearFinished() removes: failed and stopped cards go too
+  const finishedCount = $derived(jobs.filter(j => j.status === 'done' || j.status === 'error' || j.status === 'canceled' || j.status === 'merged').length);
   async function clearFinished(anchor?: Element | null) {
-    // the same statuses queue.clearFinished() removes: failed and stopped cards go too
-    const n = queue.jobs.filter(j => j.status === 'done' || j.status === 'error' || j.status === 'canceled' || j.status === 'merged').length;
+    const n = finishedCount;
     if (n === 0) return;
     const yes = await confirmAction({
       title: i18n.t('confirm.clear_title'),
@@ -552,8 +651,10 @@
 
   /* --------------------------------------------------- group-level helpers */
 
-  function groupTargets(cat: Category, ext: string): ActionId[] {
-    return cardTargets(cat, ext);
+  /** Every conversion one of these files offers. The files of a group can differ (a CSV and a JSON), and a
+      target is only set on the files it fits. ZIP, GZIP and checksums for all are in "Convert all to". */
+  function groupTargets(items: Job[]): ActionId[] {
+    return [...new Set(items.flatMap(j => targetsFor(j.det.category, j.det.ext)))];
   }
 
   /* ------------------------------------------------------------- merge */
@@ -578,11 +679,18 @@
     e.dataTransfer?.setData('text/plain', String(i));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
   }
-  function onMergeDrop(e: DragEvent, i: number) {
+  // only a row of this list: files dropped here go to the page, which adds them
+  function onMergeDragOver(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
     e.preventDefault();
     e.stopPropagation();
-    const from = dragFrom ?? Number(e.dataTransfer?.getData('text/plain'));
-    const job = mergeOrder[from];
+    dragOver = i;
+  }
+  function onMergeDrop(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const job = mergeOrder[dragFrom];
     if (job) moveMerge(job, i);
     dragFrom = null;
     dragOver = null;
@@ -657,6 +765,7 @@
   onkeydown={onKeydown}
   onpointerdown={onPointerDown}
   onbeforeunload={onBeforeUnload}
+  onstorage={onStorage}
   onscroll={closeAccountMenu}
 />
 
@@ -755,7 +864,7 @@
                 <Icon name="download" size={16} />{i18n.t('queue.download_all')}
               </button>
             {/if}
-            <button class="tbtn" type="button" onclick={(e) => clearFinished(e.currentTarget)}>
+            <button class="tbtn" type="button" onclick={(e) => clearFinished(e.currentTarget)} disabled={!finishedCount}>
               {i18n.t('queue.clear_done')}
             </button>
           {/if}
@@ -770,7 +879,7 @@
                 <h3>{i18n.t('group.' + g.cat)} · {g.items.length}</h3>
                 {#if g.items.length > 1}
                   <div class="chips">
-                    {#each groupTargets(g.cat, g.items[0]?.det.ext ?? '') as t (t)}
+                    {#each groupTargets(g.items) as t (t)}
                       {@const d = actionDef(t)}
                       {#if d}
                         <button
@@ -804,7 +913,7 @@
                         draggable="true"
                         class:over={dragOver === i && dragFrom !== i}
                         ondragstart={(e) => onMergeDragStart(e, i)}
-                        ondragover={(e) => { e.preventDefault(); e.stopPropagation(); dragOver = i; }}
+                        ondragover={(e) => onMergeDragOver(e, i)}
                         ondragleave={() => { if (dragOver === i) dragOver = null; }}
                         ondrop={(e) => onMergeDrop(e, i)}
                         ondragend={() => { dragFrom = null; dragOver = null; }}
@@ -840,6 +949,7 @@
                   onAgain={(id) => { queue.again(job, id); bump(); }}
                   onOpt={(k, v) => handleOpt(job, k, v)}
                   onRun={() => runOne(job)}
+                  onPassword={(password) => { void queue.unlock(job, password).then(bump); }}
                   onCancel={() => { queue.cancel(job); bump(); }}
                   onRemove={() => removeJob(job)}
                   onDownload={() => downloadOne(job)}
@@ -857,7 +967,7 @@
           class:over={dragging}
           role="button"
           tabindex="0"
-          aria-label="{i18n.t('drop.title')} — {i18n.t('drop.hint').replace('{kbd}', 'Ctrl/⌘ V')}"
+          aria-label="{i18n.t('drop.title')}. {i18n.t('drop.hint').replace('{kbd}', 'Ctrl/⌘ V')}"
           onclick={pickFiles}
           onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFiles(); } }}
         >
@@ -932,7 +1042,7 @@
 
     <main id="main" class="shell-main">
       {#if sendPage}
-        {#await import('./lib/send/Send.svelte') then m}<m.default />{/await}
+        {#await import('./lib/send/Send.svelte') then m}<m.default bind:this={sender} />{/await}
       {:else}
       <Announcement />
       <div class="dash-grid">
@@ -983,6 +1093,7 @@
 
   <main id="main">
     <div class="wrap">
+      {#if missing}<p class="missing" role="status"><Icon name="alert" size={17} />{i18n.t('missing.body')}</p>{/if}
       <section class="hero">
         <div class="hero-copy">
           <span class="eyebrow"><i></i>{i18n.t('hero.eyebrow')}</span>
@@ -1144,7 +1255,6 @@
 {/if}
 
 {#if settingsOpen}
-  <div class="scrim" onclick={() => (settingsOpen = false)} role="presentation"></div>
   <SettingsDrawer
     {locale}
     onLocale={(l) => { locale = l as typeof locale; chooseLocale(locale); }}
@@ -1152,45 +1262,47 @@
     autoWorkers={hardwareSlots()}
     {batterySaver}
     {keepQueue}
-    onKeep={(v) => (keepQueue = v)}
+    onKeep={setKeep}
     onWorkers={(n) => (maxWorkers = n)}
     onBattery={(v) => (batterySaver = v)}
     {networkCount}
-    onClearAll={clearAll}
+    onClearAll={async (at) => { if (await clearAll(at)) settingsOpen = false; }}
     onClose={() => (settingsOpen = false)}
   />
 {/if}
 
 {#if licensesOpen}
-  <div class="scrim" onclick={() => (licensesOpen = false)} role="presentation"></div>
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="lic-h">
-    <div class="dlg-in">
-      <div class="dhead" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
-        <h2 id="lic-h">{i18n.t('licenses.title')}</h2>
-        <button class="tbtn icon ghost" type="button" onclick={() => (licensesOpen = false)} aria-label={i18n.t('licenses.close')}>
-          <Icon name="close" size={17} />
-        </button>
-      </div>
-      <p class="small muted">{i18n.t('licenses.body')}</p>
-      <ul>
-        <li><b>pdf.js</b> 6.5 — Apache-2.0, Mozilla</li>
-        <li><b>Foxit standard PDF fonts</b> (via pdf.js) — BSD-3-Clause, PDFium</li>
-        <li><b>pdf-lib</b> 1.17 — MIT</li>
-        <li><b>fflate</b> 0.8 — MIT</li>
-        <li><b>hash-wasm</b> 4 — MIT</li>
-        <li><b>marked</b> 18 — MIT</li>
-        <li><b>papaparse</b> 5 — MIT</li>
-        <li><b>yaml</b> 2 — ISC</li>
-        <li><b>libheif</b> (libheif-js 1.23) — LGPL-3.0, reads HEIC</li>
-        <li><b>libjxl</b> (jSquash 1.3) — BSD-3-Clause and Apache-2.0, JPEG XL</li>
-        <li><b>gifenc</b> 1.0 — MIT</li>
-        <li><b>read-excel-file</b> 9 — MIT, reads Excel workbooks</li>
-        <li><b>Inter, Instrument Serif, JetBrains Mono</b> — SIL OFL 1.1</li>
-      </ul>
-      <p class="small faint" style="margin-top:12px">{i18n.t('licenses.no_agpl')}</p>
-      <p class="small faint">{i18n.t('licenses.lgpl')}</p>
+  <dialog class="dlg-in" aria-labelledby="lic-h" tabindex="-1" use:modal={() => (licensesOpen = false)}>
+    <div class="dhead" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <h2 id="lic-h">{i18n.t('licenses.title')}</h2>
+      <button class="tbtn icon ghost" type="button" onclick={() => (licensesOpen = false)} aria-label={i18n.t('licenses.close')}>
+        <Icon name="close" size={17} />
+      </button>
     </div>
-  </div>
+    <p class="small muted">{i18n.t('licenses.body')}</p>
+    <ul>
+      <li><b>pdf.js</b> 6.5, Apache-2.0, Mozilla</li>
+      <li><b>PDFium JBIG2</b> (BSD-3-Clause), <b>OpenJPEG</b> (BSD-2-Clause) and <b>qcms</b> (MIT), via pdf.js, images in PDFs</li>
+      <li><b>Foxit standard PDF fonts</b> (via pdf.js), BSD-3-Clause, PDFium</li>
+      <li><b>Liberation Sans</b> 2.1.5, <a href="/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION" target="_blank" rel="noopener">SIL OFL 1.1</a>, Google and Red Hat</li>
+      <li><b>pdf-lib</b> 1.17, MIT</li>
+      <li><b>fflate</b> 0.8, MIT</li>
+      <li><b>hash-wasm</b> 4, MIT</li>
+      <li><b>marked</b> 18, MIT</li>
+      <li><b>papaparse</b> 5, MIT</li>
+      <li><b>yaml</b> 2, ISC</li>
+      <li><b>libheif</b> (libheif-js 1.23), LGPL-3.0, reads HEIC</li>
+      <li><b>libjxl</b> (jSquash 1.3), BSD-3-Clause and Apache-2.0, JPEG XL</li>
+      <li><b>UTIF.js</b> (utif2 4.1), MIT, reads TIFF</li>
+      <li><b>gifenc</b> 1.0, MIT</li>
+      <li><b>read-excel-file</b> 9, MIT, reads Excel workbooks</li>
+      <li><b>qrcode-generator</b> 2, MIT, draws the code on the Send page</li>
+      <li><b>Svelte</b> 5, MIT</li>
+      <li><b>Inter, Instrument Serif, JetBrains Mono</b>, SIL OFL 1.1</li>
+    </ul>
+    <p class="small faint" style="margin-top:12px">{i18n.t('licenses.no_agpl')}</p>
+    <p class="small faint">{i18n.t('licenses.lgpl')}</p>
+  </dialog>
 {/if}
 
 {#if toast}

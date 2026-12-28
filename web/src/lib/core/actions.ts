@@ -60,6 +60,13 @@ const DATA_TARGETS: ActionId[] = ['data:json', 'data:csv', 'data:tsv', 'data:yam
 const TEXT_TARGETS: ActionId[] = ['text:md', 'text:html', 'text:txt'];
 const HASH_TARGETS: ActionId[] = ['hash:sha256', 'hash:blake3', 'hash:md5'];
 
+/** What works for every file whatever it is: pack it exactly as it is, or make a checksum. */
+export function anyFileTargets(cat: Category, ext: string): ActionId[] {
+  const own = targetsFor(cat, ext);
+  return (['archive:zip', 'archive:gz', ...HASH_TARGETS] as ActionId[])
+    .filter(id => !own.includes(id) && !(id === 'archive:gz' && ext === 'gz'));
+}
+
 /** The PDFs that take part in the merge: only those whose target is Merge, in queue
     order. A PDF set to Split or Rotate, or one already finished with another target,
     is not part of it. */
@@ -74,7 +81,10 @@ export function mergeCarrier(jobs: Job[]): Job | undefined {
   return members.find(j => j.status === 'running') ?? members.find(j => j.status === 'queued') ?? members[0];
 }
 
-/** Targets offered for a category, in the order the radial ring and the card show them.
+/** Archives FileHop recognises but cannot open. */
+export const NOT_OPENED = new Set(['rar', '7z']);
+
+/** What a file can become, by its kind, in the order the radial ring and the card show them.
     A target this browser cannot write is never offered: no dead buttons. */
 export function targetsFor(cat: Category, ext: string): ActionId[] {
   const filter = (ids: ActionId[]) =>
@@ -101,9 +111,10 @@ export function targetsFor(cat: Category, ext: string): ActionId[] {
         return true;
       });
     case 'text':
-      return TEXT_TARGETS.filter(id => !(ext === 'md' && id === 'text:md'));
+      return TEXT_TARGETS.filter(id => !(ext === 'md' && id === 'text:md') && !(/^html?$/.test(ext) && id === 'text:html'));
     case 'archive':
-      return ['archive:list', 'archive:zip'];
+      // RAR and 7z cannot be opened here, so there is nothing to list or repack
+      return NOT_OPENED.has(ext) ? HASH_TARGETS : ['archive:list', 'archive:zip'];
     case 'font':
     case 'media':
     case 'unknown':
@@ -122,10 +133,10 @@ export function isAbsorbed(job: Job, jobs: Job[]): boolean {
   return !!carrier && carrier.id !== job.id;
 }
 
-/** The targets a single card offers. Merge joins several PDFs, so it is a queue-level
+/** Every target a single card can run: what its kind can become, then what works for any file. Merge joins several PDFs, so it is a queue-level
     action (the "Merge N PDFs into one" button of the PDF group), never a chip on one card. */
 export function cardTargets(cat: Category, ext: string): ActionId[] {
-  return targetsFor(cat, ext).filter(id => id !== 'pdf:merge');
+  return [...targetsFor(cat, ext).filter(id => id !== 'pdf:merge'), ...anyFileTargets(cat, ext)];
 }
 
 /** True when the card has a target to run; 'none' waits for the person to choose. */
@@ -157,6 +168,8 @@ export function isHash(a: ActionId): boolean {
 /* "Convert all to…" for a list with several kinds of files: one entry per output format, and the action that
    gives that format for each kind (a PDF becomes PNG as "Pages → PNG"). Only formats a file can really become
    are offered; a file that cannot become the chosen format keeps its own choice. */
+const everyKind = (id: ActionId): Partial<Record<Category, ActionId>> =>
+  ({ image: id, pdf: id, data: id, text: id, archive: id, media: id, font: id, unknown: id });
 const ALL_TO: [string, Partial<Record<Category, ActionId>>][] = [
   ['webp', { image: 'image:webp' }],
   ['avif', { image: 'image:avif' }],
@@ -171,7 +184,9 @@ const ALL_TO: [string, Partial<Record<Category, ActionId>>][] = [
   ['yaml', { data: 'data:yaml' }],
   ['md', { text: 'text:md' }],
   ['html', { text: 'text:html' }],
-  ['txt', { text: 'text:txt' }]
+  ['txt', { text: 'text:txt' }],
+  ['zip', everyKind('archive:zip')],
+  ['gz', everyKind('archive:gz')]
 ];
 
 /** A file "Convert all to…" may change: waiting, failed or stopped, and not part of a merge. */

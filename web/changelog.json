@@ -1,9 +1,342 @@
 {
   "schema": 2,
   "sources": {
-    "FileHop": "1.5.0"
+    "FileHop": "1.6.0"
   },
   "entries": [
+    {
+      "kind": "tag",
+      "date": "2026-12-29T00:00:00Z",
+      "title": "Conversions that keep everything",
+      "url": "https://github.com/navi-crwn/FileHop/releases/tag/v1.6.0",
+      "id": "v1.6.0",
+      "app": "FileHop",
+      "repo": "FileHop",
+      "version": "1.6.0",
+      "summary": "",
+      "items": [
+        {
+          "type": "added",
+          "where": "Converting, ZIP and GZIP for every file",
+          "text": "Each file in the list now has a second row, \"The file as it is\", with ZIP, GZIP and the checksums SHA-256, BLAKE3 and MD5. \"Convert all to\" has ZIP and GZIP too. Before, FileHop could open a GZIP but not make one, and a photo or a PDF had no ZIP and no checksum. The packed file is the same to the last byte, so a photo packed this way keeps its location, and the card says so. How large a file may be depends on the browser and the memory of your device: about 690 MB in Firefox and Safari, and about 1.3 GB in Chrome on a computer with 8 GB of memory."
+        },
+        {
+          "type": "added",
+          "where": "PDF, with a password",
+          "text": "Turning the pages of a protected PDF into pictures, and Info, now ask for its password. The password stays in the memory of the tab: it is not stored, not sent, and forgotten when you reload."
+        },
+        {
+          "type": "changed",
+          "where": "Send and signing out, limits",
+          "text": "The limits against abuse (new codes, wrong codes and connections on Send, and sign-outs) now treat a home with IPv6 as one address, the way a home with IPv4 already was. Two people in the same home can still send files to each other. An answer that refuses a request also says after how many seconds to try again, and a page that connected to Send too often now says \"Too many tries. Wait a minute\" instead of \"Lost the connection\". Reason: with IPv6 one home has countless addresses, so a limit per address did not limit anything."
+        },
+        {
+          "type": "changed",
+          "where": "Converting, files that are too large",
+          "text": "When a file is too large for a conversion, the card now says so as soon as you pick the format, and up to about what size it does work in your browser. Before, it said \"This device ran out of memory\" after you pressed Convert, although nothing had started yet."
+        },
+        {
+          "type": "changed",
+          "where": "Every page, Indonesian and German",
+          "text": "The Indonesian texts now say \"kamu\" from start to end, like the other HOP apps, and use one word for a file and one for the browser, where they used two of each. Some German sentences on the home page and in Send said \"Sie\" while the rest said \"du\"; all of them say \"du\" now."
+        },
+        {
+          "type": "changed",
+          "where": "Page titles",
+          "text": "The title in your browser tab now names the page first and the app last, as in \"Send to another device · FileHop\", the way the other HOP apps write it. If you install FileHop, it is simply called FileHop."
+        },
+        {
+          "type": "fixed",
+          "where": "Home page, cut-off text",
+          "text": "The boxes under \"What goes in, what comes out\" show their whole text again. They stopped at a fixed height, so the last line about hidden photo info and some of the small pictures were cut in every language, most on a phone. The boxes also say more exactly what you get: an Excel workbook gives one file per sheet for CSV and TSV, and a single file for JSON and YAML."
+        },
+        {
+          "type": "fixed",
+          "where": "Cards, facts about a result",
+          "text": "The line on a finished card, such as rows and columns, characters or sheets, is in your language now. It was in English in all nine languages. Texts that count something no longer say \"1 pages\" or \"1 files\"."
+        },
+        {
+          "type": "fixed",
+          "where": "List on a phone",
+          "text": "The number next to the quality slider no longer slides under the X of the card. In Spanish, the button that clears all files from this tab stays inside its box. A long message at the bottom of the screen uses the width of the phone."
+        },
+        {
+          "type": "fixed",
+          "where": "Settings, engines",
+          "text": "Settings said that there is nothing to download because all engines come with the page. The larger ones (PDF, HEIC, JPEG XL) load from this site the first time a file needs them, and Settings now says that."
+        },
+        {
+          "type": "fixed",
+          "where": "Keyboard, where you are",
+          "text": "Every button, format, switch and link now shows a clear line around it when you reach it with the Tab key. On most buttons it was a pale glow before. In the high contrast mode of your system you now see which switch is on and which format is chosen."
+        },
+        {
+          "type": "fixed",
+          "where": "Settings and Licenses, with the keyboard",
+          "text": "The Tab key stays inside these panels while they are open, and closing one brings you back to the button that opened it. Before, you could walk on into the page behind them. After \"Clear all files\" in Settings, the panel closes, so you see the empty list."
+        },
+        {
+          "type": "fixed",
+          "where": "Small text",
+          "text": "\"Done\", \"Type doesn't match name\", the step numbers, the file types on the cards, the version numbers in the changelog and the copyright line are darker on a light page and lighter on a dark one, so they are easier to read."
+        },
+        {
+          "type": "fixed",
+          "where": "Licenses",
+          "text": "The list now also names the programs that read TIFF pictures, draw the QR code and build the page."
+        },
+        {
+          "type": "fixed",
+          "where": "What a file is",
+          "text": "HEIC photos with 10-bit colour were taken for MP4 films and got no picture formats. An SVG that starts with a comment or a DOCTYPE was taken for text. Both are recognised now. A BigTIFF is named as such and no longer offers formats that fail."
+        },
+        {
+          "type": "fixed",
+          "where": "Pictures with several pages or frames",
+          "text": "A TIFF of several pages, as many scanners make, becomes a PDF with all of them. Before, only the first page was kept and the card said \"Done\". For the other formats, and for animations, the card now says that only the first picture was converted."
+        },
+        {
+          "type": "fixed",
+          "where": "Pictures to PDF, hidden info",
+          "text": "A JPEG turned into a PDF no longer carries the place where it was taken, the camera or the small preview picture. FileHop promises to remove this, and every other picture format did, but here the original photo went into the PDF as it was. If you shared a PDF made from a JPEG with FileHop before this version, the location may be in it: convert the photo again with this version and share the new PDF instead."
+        },
+        {
+          "type": "fixed",
+          "where": "Pick pages and Split, hidden pages",
+          "text": "The new PDF holds only the pages you picked. When a page had a link to another page, as in a table of contents, or a form that ran over several pages, those other pages were in the file too. Nobody saw them, but anyone who looked inside the file could read them."
+        },
+        {
+          "type": "fixed",
+          "where": "Protected PDFs",
+          "text": "Merge, Split, Rotate and Pick pages now say that a PDF is protected. Before, they said \"Done\" and gave a file that no program could read. In a merge the message names the protected file. FileHop cannot change a protected PDF, so remove the protection in your PDF app first."
+        },
+        {
+          "type": "fixed",
+          "where": "Very large pictures and pages",
+          "text": "A picture with more pixels than the browser or the format can hold now gets a message. Before, the result could be black, empty or cut off: WebP, for example, ends at 16,383 pixels on a side. A PDF page as large as a poster is drawn smaller instead of failing. JPEG XL works up to about 20 megapixels, where it stopped at about 12 and also spoiled the next picture."
+        },
+        {
+          "type": "fixed",
+          "where": "CSV, numbers and phone numbers",
+          "text": "Negative numbers and phone numbers such as +62 812 no longer get a quote mark in front when you make a CSV or TSV. Cells that could run as a formula still get one, because a spreadsheet would run them."
+        },
+        {
+          "type": "fixed",
+          "where": "Tables, nothing lost",
+          "text": "Four cases that lost data without a word now work or give a message: a CSV row longer than the first row, a CSV with a quote mark that is never closed, a JSON list that mixes different kinds of rows, and whole numbers of 16 digits or more, such as long IDs, whose last digits could change."
+        },
+        {
+          "type": "fixed",
+          "where": "CSV, empty rows",
+          "text": "A row of empty cells stays in the table. Before, it was left out without a word. The line \"sep=;\", which some programs write at the top for Excel, now chooses the separator and no longer becomes a column."
+        },
+        {
+          "type": "fixed",
+          "where": "JPEG XL, large pictures",
+          "text": "A picture with more pixels than JPEG XL can take here (about 20 megapixels) says so at once, with its own size. Before, the card worked for some seconds and then told you to close other tabs, which did not help."
+        },
+        {
+          "type": "fixed",
+          "where": "WebP photos on their side",
+          "text": "A WebP that notes which way up it belongs is turned upright, as a JPEG already was."
+        },
+        {
+          "type": "fixed",
+          "where": "ZIP with all results, and pages in a ZIP",
+          "text": "Three results with one name are now called same.json, same-1.json and same-2.json. The pages of a PDF with 100 pages or more sort in the right order. A very long file name keeps its ending."
+        },
+        {
+          "type": "fixed",
+          "where": "HTML files",
+          "text": "HTML is no longer offered as a target for an HTML file. The result was a page inside another page."
+        },
+        {
+          "type": "fixed",
+          "where": "Clear finished",
+          "text": "This button can only be pressed when something in the list is finished."
+        },
+        {
+          "type": "fixed",
+          "where": "An address that does not exist",
+          "text": "The page now says so, above the home page. Before, you saw the home page without a word."
+        },
+        {
+          "type": "fixed",
+          "where": "Your name in the account menu",
+          "text": "A long name in Japanese or Chinese is no longer cut in the middle of a letter."
+        },
+        {
+          "type": "fixed",
+          "where": "Excel, times and hours",
+          "text": "A time such as 08:30 stays a time, and a sum of hours such as 30:05 stays 30 hours. Before, they turned into dates in 1899 and 1900. A date with a time no longer gets a Z at the end, which would mean a time zone that Excel does not know."
+        },
+        {
+          "type": "fixed",
+          "where": "Older text files",
+          "text": "A CSV, text or HTML file in an older encoding keeps its letters, for example a CSV that Excel saved with accents. Before, every such letter became �, and the card still said \"Done\". FileHop recognises the encodings that Windows used for Western languages, Russian, Japanese and Chinese, and the card says which one it read."
+        },
+        {
+          "type": "fixed",
+          "where": "YAML",
+          "text": "Words and times such as NO, yes, off and 12:30 are now written with quotes. Without them, programs that read YAML in the older way (Python's PyYAML, Ruby and others) took them for false, true and 750. A YAML file with several documents, as Kubernetes uses, is read whole and becomes a list, where it used to be called invalid, and \"<<\" brings in the settings of the block it points to."
+        },
+        {
+          "type": "fixed",
+          "where": "Recognising files",
+          "text": "JSON files over 4 KB are recognised as JSON. A Markdown, HTML, CSV or text file with a line such as \"Note:\" near the top is no longer taken for YAML. Text files that Windows saves as UTF-16 are readable. A table or text that starts with the letters BM, ID3 or OTTO, such as a CSV whose first column is BMI, is no longer taken for a picture, a sound or a font. An Excel file with a password says so."
+        },
+        {
+          "type": "fixed",
+          "where": "HTML to Markdown and plain text",
+          "text": "An HTML file with indented lines, which is most of them, no longer turns into code blocks. Characters written as codes, such as &eacute; or &euro;, come out as é and €, and text that shows a tag or a star, such as <script>, stays text instead of becoming a real tag. Code samples keep their lines, their language and the tags they show, tables stay tables, also with cells over several rows or columns, and numbered lists and lists inside lists keep their shape and numbers."
+        },
+        {
+          "type": "fixed",
+          "where": "Archives",
+          "text": "A GZIP made of several parts is read to the end, and one that unpacks suspiciously far is stopped on the way. TAR files with long names or linked files come out right, and a TAR that was cut short is refused. An archive with a password says so instead of being called damaged. RAR and 7z files, which FileHop cannot open, no longer offer a list that always failed."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, search engines",
+          "text": "A FileHop on your own server now gives search engines and link previews its own address, the one in FILEHOP_BASE_URL. Before, the pages, robots.txt and sitemap.xml named file.hel.ink, so a search engine treated your server as a copy of that site. On localhost or in a home network the pages name no address at all."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, Docker",
+          "text": "The Docker image builds again, and the program can write its database in the data folder. The image missed the changelog and the languages, and ran as a user who was not allowed to write."
+        },
+        {
+          "type": "fixed",
+          "where": "Save to PixelHop, clearer answers",
+          "text": "A suspended PixelHop account, a file PixelHop does not allow, and a PixelHop that is down, paused or full each have their own message now. If the connection breaks after the file was sent, FileHop says that the file may already be in your library, instead of \"Could not save\". A slow save is no longer cut off after 60 seconds, and \"larger than PixelHop accepts\" no longer names a limit that is not PixelHop's own. Reason: all of these ended in the same \"Could not save to PixelHop\"."
+        },
+        {
+          "type": "fixed",
+          "where": "Converting, when something goes wrong halfway",
+          "text": "A conversion worker that crashed or ran out of memory is replaced, so the files after it no longer wait forever or fail too. Stop followed at once by \"Try again\" no longer stops the second try. SVG files keep converting while the tab is in the background, and one that waits its turn stops when you press the X. A file that was moved or deleted after you added it, and a part of FileHop that could not be loaded, now have their own message instead of \"the file is damaged\"."
+        },
+        {
+          "type": "fixed",
+          "where": "Adding files",
+          "text": "A folder or an unreadable file among the files you drop is left out with a message, and the others are added. Before, everything after it was lost without a word. Two drops at the same moment can no longer pass the limit of 50 files."
+        },
+        {
+          "type": "fixed",
+          "where": "Pictures to PDF, and pictures with a wrong name",
+          "text": "A photo taken upright no longer lies on its side in the PDF. A picture whose name does not match what it is (a PNG called photo.jpg, an SVG called logo.png) now converts instead of failing."
+        },
+        {
+          "type": "fixed",
+          "where": "Merging PDFs",
+          "text": "Files dropped on the list that sets the page order are added. Before, they were ignored and the order changed instead."
+        },
+        {
+          "type": "fixed",
+          "where": "Leaving the page",
+          "text": "FileHop asks before you leave with a result you have not downloaded, also when you downloaded an earlier result of the same file."
+        },
+        {
+          "type": "fixed",
+          "where": "TAR and ZIP to ZIP",
+          "text": "Links become copies of the file they lead to. Before, a link became an empty file, and the card said \"Done\". What cannot be copied is left out, and the card says how many. Dates, permissions, empty folders and names from older programs stay as they were."
+        },
+        {
+          "type": "fixed",
+          "where": "ZIP files",
+          "text": "A ZIP that holds the same name twice opens with the later one instead of being called damaged. A ZIP in the newer ZIP64 form is judged by its real size, and one with more than 65,535 files comes out whole."
+        },
+        {
+          "type": "fixed",
+          "where": "Large tables",
+          "text": "Excel sheets and JSON lists with several hundred thousand rows convert instead of stopping with an error."
+        },
+        {
+          "type": "fixed",
+          "where": "Pick pages",
+          "text": "The page pictures are drawn again after you choose another target and come back. Before, they were broken."
+        },
+        {
+          "type": "fixed",
+          "where": "PDF pages as pictures",
+          "text": "Text now appears when the PDF names a font such as Helvetica, Arial or Times without including it, and so do scanned pages stored as fax or JPEG 2000 images. Before, the text came from the fonts of your device, or was missing when it had none that fit, and those scans came out empty. Reason: inside the converter, pdf.js could not load its own fonts and image decoders. FileHop also ships Liberation Sans 2.1.5 now, a font with the letter widths of Arial under the SIL Open Font License. All of these load only for a PDF that needs them."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, updating",
+          "text": "The update script now stops when the copy of the database fails (a full disk, a file it cannot read, a damaged copy) and shows the reason. Before, it went on with the update without a copy. It also stops when it cannot tell where the database is, for example with a named Docker volume, instead of saying that there is nothing to copy. Without sqlite3 installed, the copy now includes the newest changes that SQLite keeps in a second file. Run it with --no-backup to update without a copy. The installer follows the same rule before it joins a hub, for Docker installs too, where it skipped the copy."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, the settings file",
+          "text": "Git and the Docker build now leave the files alone that the installer writes, such as .env with the sign-in secret, the database and its copies. Before, one \"git add\" of everything would have put the secret into your repository."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, installing again",
+          "text": "Running install.sh a second time keeps your hub, port, address, database and way to run, also with --yes. Before, it ignored the hub you had joined and started to install a new one, and chose another port while FileHop was running. It never starts an empty database next to one that has your sign-ins, and a value with characters such as $ or \" comes back as you wrote it. A new value goes to the line in use, and a comment above it that starts with the same word stays."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, who can read the database",
+          "text": "The installer makes the data folder and the database readable by you alone. Before, every user of the same computer could read who had signed in."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, removing",
+          "text": "\"uninstall.sh --purge\" deletes the database of FileHop and leaves other files in that folder alone. Before, it deleted the whole folder, whatever else was in it, even when that folder was a disk of its own. It lists every file by name before you agree, and what stays after. In Docker, the version FileHop shows now changes with every update."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, commands to copy",
+          "text": "The commands that the three scripts print work when a folder has a space in its name. Before, such a line could break or point at another folder. The service file starts the program from such a folder too."
+        },
+        {
+          "type": "fixed",
+          "where": "Your own server, old or new version",
+          "text": "After an update the script says whether the new version answers or the old program still runs. Before, it could look finished while the old one went on."
+        },
+        {
+          "type": "fixed",
+          "where": "Your list, with several tabs open",
+          "text": "Each FileHop tab now keeps its own list of files after a reload. The list of a closed tab still comes back in the next tab you open, and is removed after 7 days if you never do. Before, all tabs shared one stored list, so the tab that changed last replaced the files of the others, and a visit to Send emptied it. \"Keep my list after a reload\" now applies to every open tab at once: switched off, no list stays stored. If the browser cannot store your list (a private window, a full disk, more than 500 MB), leaving the page asks first. Reason: files disappeared from a list after a reload."
+        },
+        {
+          "type": "fixed",
+          "where": "Send, a short interruption",
+          "text": "A device that sleeps for a few seconds or changes its network can come back, and the transfer goes on. Before, both devices said at once that the connection dropped and needed a new code. FileHop now waits up to 20 seconds."
+        },
+        {
+          "type": "fixed",
+          "where": "Send, a file that is gone",
+          "text": "When a file was moved, deleted or changed after you chose it, both devices now say so and the next file goes on. Before, both kept waiting."
+        },
+        {
+          "type": "fixed",
+          "where": "Send, drop and paste",
+          "text": "Files you drop or paste on the Send page now go to the other device. Before, they ended up in the list of the converter. When no device is connected yet, the page tells you to connect one first."
+        },
+        {
+          "type": "fixed",
+          "where": "Send, transfers that stopped halfway",
+          "text": "A transfer to a fast device could stop for good after about 16 MB, with both screens still showing it as running. It happened when the receiving device stored a lot at once and did not report it, so the sending device kept waiting. The receiving device now always reports what it has stored. Reason: both devices were waiting for each other."
+        },
+        {
+          "type": "fixed",
+          "where": "Signing out, what stays behind",
+          "text": "After you sign out, the Back button and your other FileHop tabs no longer show your name, and files you added while signed in leave the list and this browser. Before, they came back for the next person at the same computer. The same holds when another account signs in: it never sees the files of the account before it, also in a tab that was still open, and there a result you did not download goes too. Files added without signing in stay. If you sign out while another tab holds a result you did not download, it stays there until you close that tab or another account signs in, and a message says so."
+        },
+        {
+          "type": "fixed",
+          "where": "Signing out, where you end up",
+          "text": "After signing out, FileHop goes on only to your HOP ID site, to an app of your family or to its own home page. Before, a prepared link could lead to any site under the same ending, for example another .co.uk address when your HOP ID runs on one."
+        },
+        {
+          "type": "fixed",
+          "where": "Sign-in, after a suspension was lifted",
+          "text": "If FileHop was down while your HOP ID was suspended and reactivated, it could keep refusing you with \"suspended\" although your account was active again. FileHop now ignores account messages that are older than what it already knows, and signing in with HOP ID again always takes over the current state. Reason: the messages can arrive late and out of order."
+        }
+      ]
+    },
     {
       "kind": "tag",
       "date": "2026-12-27T00:00:00Z",
@@ -98,7 +431,7 @@
         {
           "type": "changed",
           "where": "Home page, wording",
-          "text": "The home page, the privacy box and the settings speak plainly: \"Your files never leave this device\" instead of \"Watch the Network tab\", \"Big files won't freeze the page\" instead of \"off the main thread\", \"Everything happens inside this browser tab\" instead of File API and blob URL, and \"Not supported yet: Word and Excel files, RAR and 7z archives, video and audio\" without pandoc, WASM or WebCodecs. \"Engine & settings\" is \"Settings\", the red \"Drop everything\" is \"Clear all files from this tab\", and the out-of-memory message no longer mentions a \"max width\" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing."
+          "text": "The home page, the privacy box and the settings speak plainly: \"Your files never leave this device\" instead of \"Watch the Network tab\", \"Big files won't freeze the page\" instead of \"off the main thread\", \"Everything happens inside this browser tab\" instead of File API and blob URL, and \"Not supported yet: Word and PowerPoint files, OpenDocument files (.odt, .ods), RAR and 7z archives, video and audio\" without pandoc, WASM or WebCodecs. \"Engine & settings\" is \"Settings\", the red \"Drop everything\" is \"Clear all files from this tab\", and the out-of-memory message no longer mentions a \"max width\" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing."
         },
         {
           "type": "changed",
@@ -128,7 +461,7 @@
         {
           "type": "fixed",
           "where": "Cards, damaged PDFs and Office files",
-          "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card says Office documents are not supported yet and suggests saving the sheet as CSV. Reason: the old messages blamed the wrong thing."
+          "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card of a Word or PowerPoint file says that these are not supported yet. Reason: the old messages blamed the wrong thing."
         },
         {
           "type": "fixed",

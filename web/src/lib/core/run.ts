@@ -40,6 +40,12 @@ export async function runJob(ctx: RunCtx): Promise<JobResult> {
   const def = actionDef(action);
   if (!def) throw new Error(`unknown action ${action}`);
 
+  // A file is read from the disk again now: it may be gone, or changed, since it was added. Said here once,
+  // because every decoder would call it a damaged file.
+  for (const f of ctx.group.includes(ctx.file) ? ctx.group : [ctx.file, ...ctx.group]) {
+    try { await f.slice(0, 1).arrayBuffer(); } catch { throw new Error('file_unreadable'); }
+  }
+
   let result: JobResult;
   if (action.startsWith('image:')) result = await runImage(ctx);
   else if (action.startsWith('pdf:')) result = await runPdf(ctx);

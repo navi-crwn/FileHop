@@ -157,7 +157,7 @@ func idString(v any) string {
 }
 
 // clipRunes trims and cuts at n characters without splitting one.
-func clipRunes(s string, n int) string {
+func clipRunes(s string, n int) string { // whole letters: never half of a Japanese one
 	s = strings.TrimSpace(s)
 	if utf8.RuneCountInString(s) <= n {
 		return s

@@ -1,8 +1,9 @@
 /* WebAssembly engines, loaded the first time a file needs them and never before.
    Every engine ships inside this app and is fetched from this same origin, so the
    page still loads nothing from any other site and a file never leaves the tab.
-   Licences are listed in CREDITS.md. */
+   Their licences are listed on the Licences page (App.svelte). */
 
+import { tiffPages } from './frames';
 import heifWasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url';
 import jxlDecWasmUrl from '@jsquash/jxl/codec/dec/jxl_dec.wasm?url';
 import jxlEncWasmUrl from '@jsquash/jxl/codec/enc/jxl_enc.wasm?url';
@@ -87,7 +88,7 @@ export async function decodeJxl(bytes: Uint8Array): Promise<Pixels> {
   return out;
 }
 
-export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array> {
+function loadJxlEncoder(): Promise<JxlEncoder> {
   jxlEnc ??= (async () => {
     const { default: factory } = await import('@jsquash/jxl/codec/enc/jxl_enc.js');
     return (await (factory as (o: object) => Promise<JxlEncoder>)({
@@ -96,12 +97,32 @@ export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array
     })) as JxlEncoder;
   })();
   jxlEnc.catch(() => { jxlEnc = undefined; });
-  const mod = await jxlEnc;
+  return jxlEnc;
+}
+
+export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array> {
   const { defaultOptions } = await import('@jsquash/jxl/meta.js');
-  const lossless = quality >= 100;
-  const view = mod.encode(px.data, px.width, px.height, { ...defaultOptions, quality, lossless });
-  if (!view) throw new Error('encoder_missing:image/jxl');
-  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+  const options = { ...defaultOptions, quality, lossless: quality >= 100 };
+  // The encoder may use 2 GB at most. At its normal effort a drawing of 12 megapixels already needs more, at
+  // effort 3 there is room for about 20 megapixels (the file gets a little larger).
+  const pixels = px.width * px.height;
+  const tooMany = (why: string) => new Error(`jxl_too_many_pixels:${Math.round(pixels / 1e6)} ${why}`);
+  if (pixels > 23_000_000) throw tooMany('megapixels'); // never worked, and took seconds to find out
+  const efforts = pixels > 12_500_000 ? [3] : [defaultOptions.effort, 3];
+  let failure: unknown;
+  for (const effort of efforts) {
+    const mod = await loadJxlEncoder();
+    try {
+      const view = mod.encode(px.data, px.width, px.height, { ...options, effort });
+      if (!view) throw new Error('no output');
+      return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+    } catch (e) {
+      failure = e;
+      jxlEnc = undefined; // a stopped encoder is broken: the next picture would fail in it as well
+    }
+  }
+  if (pixels > 19_000_000) throw tooMany('megapixels: out of memory'); // between about 20 and 23 it depends on the picture
+  throw new Error(`out_of_memory:out of memory (${(failure as Error)?.message ?? failure})`);
 }
 
 /* ---- GIF, write only (gifenc, MIT). One frame, 256 colours. ---- */
@@ -123,9 +144,11 @@ export async function encodeGif(px: Pixels): Promise<Uint8Array> {
 
 /* ---- TIFF, read only (UTIF.js, MIT). Chrome and Firefox have no TIFF decoder; Safari does. ---- */
 
-export async function decodeTiff(bytes: Uint8Array): Promise<Pixels> {
+/** One page of the file, the first unless told otherwise. */
+export async function decodeTiff(bytes: Uint8Array, page = tiffPages(bytes)[0] ?? 0): Promise<Pixels> {
   const { default: UTIF } = await import('utif2');
-  const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const whole = bytes.byteLength === bytes.buffer.byteLength;
+  const buf = (whole ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer;
   // UTIF's CMYK branch asks `window.UDOC`; a worker has no `window`, so give it an empty one just for this call
   const g = globalThis as { window?: unknown };
   const added = !('window' in g);
@@ -133,7 +156,8 @@ export async function decodeTiff(bytes: Uint8Array): Promise<Pixels> {
   try {
     const ifds = UTIF.decode(buf);
     if (!ifds.length) throw new Error('cannot_decode:tiff');
-    const ifd = ifds[0];
+    const ifd = ifds[page];
+    if (!ifd) throw new Error('cannot_decode:tiff');
     UTIF.decodeImage(buf, ifd);
     const rgba = UTIF.toRGBA8(ifd);
     if (!ifd.width || !ifd.height) throw new Error('cannot_decode:tiff');

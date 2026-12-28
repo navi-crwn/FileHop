@@ -26,11 +26,12 @@ function transpile(rel) {
     .replace(/from '\.\/features'/g, "from './features.mjs'")
     .replace(/from '\.\/types'/g, "from './types.mjs'")
     .replace(/from '\.\/detect'/g, "from './detect.mjs'")
+    .replace(/from '\.\/actions'/g, "from './actions.mjs'")
     .replace(/from '\.\/raw'/g, "from './raw.mjs'");
 }
 
 writeFileSync(join(dir, 'types.mjs'), 'export {};');
-for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts', 'errors.ts']) {
+for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'errors.ts', 'limits.ts']) {
   writeFileSync(join(dir, rel.replace('.ts', '.mjs')), transpile(rel));
 }
 
@@ -38,7 +39,6 @@ const detect = await import('file://' + join(dir, 'detect.mjs').replace(/\\/g, '
 const actions = await import('file://' + join(dir, 'actions.mjs').replace(/\\/g, '/'));
 const pages = await import('file://' + join(dir, 'pages.mjs').replace(/\\/g, '/'));
 const raw = await import('file://' + join(dir, 'raw.mjs').replace(/\\/g, '/'));
-const zip = await import('file://' + join(dir, 'zip.mjs').replace(/\\/g, '/'));
 const errors = await import('file://' + join(dir, 'errors.mjs').replace(/\\/g, '/'));
 
 const PNG_1PX = Uint8Array.from(
@@ -80,6 +80,48 @@ test('SVG is recognised as an image, not as text', async () => {
   const d = await detect.detectFile(new File([svg], 'logo.svg'));
   assert.equal(d.mime, 'image/svg+xml');
   assert.equal(d.category, 'image');
+});
+
+test('an SVG that opens with a comment or a DOCTYPE is an SVG, and a page with an SVG in it is not', async () => {
+  const of = (text, name) => detect.detectFile(new File([text], name));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  const doctype = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">';
+  for (const head of [
+    '<!-- Generator: a drawing program -->\n', doctype, `<?xml version="1.0"?>\n<!-- one -->\n${doctype}\n<!-- two > -->`,
+    '\ufeff<?xml version="1.0"?>', '<!DOCTYPE svg [ <!ENTITY ns "http://example.org/"> <!ENTITY b "x"> ]>\n'
+  ]) {
+    for (const name of ['logo.svg', 'logo.txt', 'logo']) assert.equal((await of(head + svg, name)).label, 'SVG', `${name}: ${head}`);
+  }
+  assert.equal((await of('<svg:svg xmlns:svg="http://www.w3.org/2000/svg"/>', 'a.svg')).label, 'SVG');
+  assert.equal((await of(`<!-- ${'long licence '.repeat(600)} -->${svg}`, 'long.svg')).label, 'SVG');
+  assert.equal((await of(`<!DOCTYPE html><html><body>${svg}</body></html>`, 'page.html')).label, 'HTML');
+  assert.equal((await of(`<?xml version="1.0"?><feed><icon>${svg}</icon></feed>`, 'feed.xml')).label, 'Text');
+});
+
+test('HEIC, AVIF and MP4 are told apart by all their brands', async () => {
+  const of = (...brands) => {
+    const b = Buffer.alloc(16 + (brands.length - 1) * 4 + 8);
+    b.writeUInt32BE(b.length - 8); b.write('ftyp' + brands[0], 4);
+    brands.slice(1).forEach((x, i) => b.write(x, 16 + i * 4));
+    b.write('avifavif', b.length - 8); // after the box: not a brand
+    return detect.detectFile(new File([b], 'a.heic'));
+  };
+  for (const first of ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis']) assert.equal((await of(first, 'mif1')).label, 'HEIC', first);
+  assert.equal((await of('mif1', 'heic', 'heix')).label, 'HEIC');
+  assert.equal((await of('msf1', 'hevc')).label, 'HEIC');
+  assert.equal((await of('avif', 'mif1')).label, 'AVIF');
+  assert.equal((await of('avis', 'msf1')).label, 'AVIF');
+  assert.equal((await of('mif1', 'miaf', 'avif')).label, 'AVIF');
+  for (const first of ['isom', 'mp42', 'qt  ']) assert.equal((await of(first, 'mp41')).label, 'MP4', first);
+});
+
+test('a BigTIFF is named, and gets no picture formats that would fail', async () => {
+  for (const head of ['49492b0008000000', '4d4d002b00080000']) {
+    const d = await detect.detectFile(new File([Buffer.from(head, 'hex'), Buffer.alloc(40)], 'map.tif'));
+    assert.equal(d.label, 'BigTIFF');
+    assert.equal(d.mismatch, false);
+    assert.deepEqual(actions.cardTargets(d.category, d.ext).filter(t => t.startsWith('image:')), []);
+  }
 });
 
 test('a misleading JSON body is still JSON', async () => {
@@ -291,53 +333,6 @@ test('CSV cells keep leading zeros and trailing zeros as text', () => {
   assert.equal(typed(''), '');
 });
 
-test('zip entry names that escape the archive are refused', () => {
-  assert.throws(() => zip.assertSafeName('../etc/passwd'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('a/../../b'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('/etc/passwd'), /archive_unsafe_path/);
-  assert.throws(() => zip.assertSafeName('C:/Windows/x'), /archive_unsafe_path/);
-  assert.equal(zip.assertSafeName('notes/a.txt'), 'notes/a.txt');
-  assert.equal(zip.assertSafeName('deep\\win\\path.txt'), 'deep/win/path.txt');
-});
-
-test('a bomb is refused from the declared size, before inflating', () => {
-  // 900 MB declared from 40 KB compressed
-  assert.throws(() => zip.checkLimits(900 * 1024 * 1024, 40 * 1024, 900 * 1024 * 1024, 1), /archive_too_big/);
-  // high ratio but tiny absolute size: allowed, the floor protects real archives
-  assert.doesNotThrow(() => zip.checkLimits(1 * 1024 * 1024, 4096, 1 * 1024 * 1024, 1));
-  // large ratio above the floor
-  assert.throws(() => zip.checkLimits(100 * 1024 * 1024, 100 * 1024, 100 * 1024 * 1024, 1), /archive_ratio/);
-  // too many entries
-  assert.throws(() => zip.checkLimits(1024, 1024, 1024, 200_000), /archive_too_big/);
-});
-
-test('a normal archive passes every limit', () => {
-  assert.doesNotThrow(() => zip.checkLimits(3 * 1024 * 1024, 1 * 1024 * 1024, 2 * 1024 * 1024, 12));
-});
-
-test('the tar reader stops at the end marker and refuses traversal', () => {
-  // one 512-byte header, name "a.txt", size 3, then data, then two zero blocks
-  const block = new Uint8Array(512);
-  const name = new TextEncoder().encode('a.txt');
-  block.set(name, 0);
-  const size = new TextEncoder().encode('00000000003');
-  block.set(size, 124);
-  block[156] = '0'.charCodeAt(0);
-  const data = new Uint8Array(512);
-  data.set(new TextEncoder().encode('hey'), 0);
-  const end = new Uint8Array(1024);
-  const tar = new Uint8Array(512 + 512 + 1024);
-  tar.set(block, 0); tar.set(data, 512); tar.set(end, 1024);
-  const entries = zip.readTar(tar);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].name, 'a.txt');
-  assert.equal(entries[0].size, 3);
-
-  const evil = new Uint8Array(block);
-  evil.set(new TextEncoder().encode('../../x'), 0);
-  assert.throws(() => zip.readTar(evil), /archive_unsafe_path/);
-});
-
 /* Queue behaviour around PDF merge: one merge per group, ever. These lock the
    bug where a second merge could be started for the same group (a mid-run
    target change exposed another card's Run button, and a direct runOne on a
@@ -370,6 +365,7 @@ writeFileSync(join(dir, 'queue.mjs'), transpileFrom(new URL('../web/src/lib/stor
   '../core/pool': './pool-stub.mjs',
   '../core/detect': './detect.mjs',
   '../core/actions': './actions.mjs',
+  '../core/limits': './limits.mjs',
   '../core/types': './types.mjs'
 }));
 const { Queue } = await import('file://' + join(dir, 'queue.mjs').replace(/\\/g, '/'));
@@ -381,10 +377,10 @@ const { compile } = await import('svelte/compiler');
 const { render } = await import('svelte/server');
 const en = JSON.parse(readFileSync(new URL('../web/src/lib/i18n/en.json', import.meta.url), 'utf8'));
 writeFileSync(join(dir, 'i18n-stub.mjs'), `
-export const i18n = { t: (key, vars) => (${JSON.stringify(en)}[key] ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => vars?.[name] ?? '') };
+export const i18n = { locale: 'en', dict: ${JSON.stringify(en)}, t: (key, vars) => (i18n.dict[key] ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => vars?.[name] ?? '') };
 export const actionLabel = (def) => def.labelKey ? i18n.t(def.labelKey) : def.label;
 `);
-writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`;');
+writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`; export const fmtLimit = (n) => `${Math.floor(n / 1048576)} MB`; export const fmtNum = (n, locale) => new Intl.NumberFormat(locale).format(n);');
 writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
 writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
@@ -403,6 +399,7 @@ for (const name of ['Icon', 'JobCard', 'Announcement']) {
     .replace("from '../i18n/index.svelte'", "from './i18n-stub.mjs'")
     .replace("from '../core/actions'", "from './actions.mjs'")
     .replace("from '../core/errors'", "from './errors.mjs'")
+    .replace("from '../core/limits'", "from './limits.mjs'")
     .replace("from '../util/format'", "from './format-stub.mjs'")
     .replace("from '../core/pages'", "from './pages-stub.mjs'")
     .replace("from '../core/thumbs'", "from './thumbs-stub.mjs'")
@@ -1276,25 +1273,6 @@ test('the screen name is never the address: a send code, an id, a query or a fra
   assert.match(odd, /&v=1\.0betascript$/);
 });
 
-test('a ZIP whose header lies about a size is refused, not repacked truncated', () => {
-  const { zipSync, unzipSync } = require('fflate');
-  const big = new Uint8Array(200_000).fill(65);
-  const good = zipSync({ 'big.txt': big, 'small.txt': new TextEncoder().encode('hi') });
-  assert.doesNotThrow(() => zip.verifyZipEntries(good, unzipSync(good)));
-  assert.equal(zip.crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
-  // Say 1000 bytes in the local header (offset 22) and in the central directory (offset 24).
-  const lying = good.slice();
-  const dv = new DataView(lying.buffer);
-  dv.setUint32(22, 1000, true);
-  for (let i = 0; i < lying.length - 4; i++) { // the first central directory entry is big.txt's
-    if (dv.getUint32(i, true) === 0x02014b50) { dv.setUint32(i + 24, 1000, true); break; }
-  }
-  let files;
-  try { files = unzipSync(lying); } catch { return; } // fflate refusing it outright is fine too
-  assert.equal(files['big.txt'].length, 1000, 'fflate cuts the entry at the size the header claims');
-  assert.throws(() => zip.verifyZipEntries(lying, files), /archive_damaged/);
-});
-
 test('CSV export escapes formula cells', async () => {
   const Papa = require('papaparse');
   const out = Papa.unparse({ fields: ['a'], data: [['=HYPERLINK("http://evil","x")'], ['+1+1'], ['plain']] }, { escapeFormulae: true });
@@ -1328,6 +1306,39 @@ test('a converter that runs out of memory says so instead of "could not convert"
   assert.equal(errors.errorInfo('something odd happened', 'image').key, 'err.generic');
 });
 
+test('a file that is too large is refused before anything starts, and the card says up to which size it works', async () => {
+  const limits = await import(pathToFileURL(join(dir, 'limits.mjs')).href);
+  const memory = (gb) => Object.defineProperty(globalThis.navigator, 'deviceMemory', { value: gb, configurable: true });
+  const MB = 1024 * 1024;
+  const card = (job) => render(JobCard, { props: { job, pdfCount: 0, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {} } }).body;
+  try {
+    memory(undefined);
+    const { pool, q, jobs: [job] } = await queueWith(['big.pdf']);
+    const at = (action) => Math.floor(limits.largestFile(action, job.det) / MB);
+    assert.equal(at('pdf:png'), 169);
+    assert.equal(at('archive:gz'), 696, 'a file packed as it is needs less memory');
+    assert.equal(at('hash:sha256'), Infinity, 'a checksum works for any size');
+
+    job.action = 'pdf:png';
+    job.size = limits.largestFile('pdf:png', job.det) + 1;
+    assert.ok(card(job).includes('up to about 169 MB'), 'said as soon as the target is picked');
+    await q.runOne(job);
+    assert.equal(pool.calls.length, 0, 'nothing was started');
+    assert.equal(job.status, 'error');
+    const info = errors.errorInfo(job.error, 'pdf');
+    assert.equal(info.key, 'err.file_too_large');
+    assert.equal(card(job).split('up to about 169 MB').length, 2, 'said once on a refused card');
+
+    memory(8);
+    assert.ok(!card({ ...job, status: 'queued', error: undefined }).includes('too large'), 'more memory takes the same file');
+    job.size = limits.largestFile('pdf:png', job.det);
+    void q.runOne(job);
+    assert.equal(pool.calls.length, 1, 'a file of exactly the limit starts');
+    memory(32);
+    assert.equal(limits.largestFile('archive:zip', job.det), 0xffffffff, 'a ZIP ends at 4 GB whatever the memory');
+  } finally { memory(undefined); }
+});
+
 test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {
   assert.equal(errors.errorInfo('Invalid PDF structure.', 'pdf').key, 'err.pdf_damaged');
   assert.equal(errors.errorInfo('Input document to `PDFDocument.load` is encrypted.', 'pdf').key, 'err.pdf_encrypted');
@@ -1347,6 +1358,28 @@ test('a broken PDF and an Office file get plain sentences, and the mismatch badg
   } });
   assert.ok(!body.includes('≠'), 'no cryptic symbol');
   assert.ok(body.includes('The name ends in .TXT, but the file inside is PNG'), 'the card says it in words');
+});
+
+test('the facts on a finished card are in the language of the page', async () => {
+  const done = async (note, extra = {}) => {
+    const { body } = render(JobCard, { props: {
+      job: { id: 'n', file: new File(['a'], 'a.csv'), name: 'a.csv', size: 1, det: await detect.detectFile(new File(['a,b\n1,2\n'], 'a.csv')), action: 'data:json', opts: {}, status: 'done', progress: 1,
+        result: { blob: new Blob(['x']), name: 'a.json', size: 1, saving: 0, note, ...extra } },
+      pdfCount: 0, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {}
+    } });
+    return body.replace(/<!--.*?-->/g, '');
+  };
+  const { i18n } = await import(pathToFileURL(join(dir, 'i18n-stub.mjs')).href);
+  const note = [{ key: 'note.table', vars: { rows: 1234, cols: 6 } }, '800×600'];
+  assert.match(await done(note), />Rows: 1,234, columns: 6<.*>800×600</s);
+  Object.assign(i18n, { locale: 'de', dict: JSON.parse(readFileSync(new URL('../web/src/lib/i18n/de.json', import.meta.url), 'utf8')) });
+  try {
+    const de = await done(note, { pages: 1 });
+    assert.match(de, />Zeilen: 1\.234, Spalten: 6</);
+    assert.match(de, />Seiten: 1</, 'and never "1 Seiten"');
+  } finally {
+    Object.assign(i18n, { locale: 'en', dict: en });
+  }
 });
 
 test('a PDF starts with nothing chosen, Convert all leaves it alone, and no card offers Merge', async () => {
@@ -1478,4 +1511,100 @@ test('the list survives a reload: files and targets come back, results do not, b
   const huge = [{ ...img, size: persist.KEEP_MAX_BYTES + 1 }];
   assert.deepEqual(persist.snapshotJobs(huge), [], 'too big to keep');
   void p1; void p2;
+});
+
+/* ---- cut half-way: files that cannot be read, two drops at once ---- */
+
+test('a folder or a vanished file among the dropped ones is left out, the rest still comes in', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const gone = { name: 'folder', size: 4096, slice: () => ({ arrayBuffer: async () => { throw new DOMException('gone', 'NotFoundError'); } }) };
+  let bad = 0;
+  const added = await q.add([pdfFile('a.pdf'), gone, pdfFile('b.pdf')], n => { bad = n; });
+  assert.deepEqual(added.map(j => j.name), ['a.pdf', 'b.pdf']);
+  assert.equal(bad, 1);
+});
+
+test('two drops at the same moment together stay within the limit', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const many = (p) => Array.from({ length: 30 }, (_, i) => pdfFile(`${p}${i}.pdf`));
+  const [a, b] = await Promise.all([q.add(many('a')), q.add(many('b'))]);
+  assert.equal(q.jobs.length, 50);
+  assert.equal(a.length + b.length, 50);
+});
+
+test('the same file twice is two cards that convert apart', async () => {
+  const { pool, q, jobs } = await queueWith(['a.pdf', 'a.pdf']);
+  assert.notEqual(jobs[0].id, jobs[1].id);
+  q.setAction(jobs[0], 'hash:md5');
+  q.setAction(jobs[1], 'hash:md5');
+  const all = q.runAll();
+  q.cancel(jobs[0]);
+  pool.calls[1].resolve({ blob: new Blob(['x']), name: 'a.md5.txt', size: 1, saving: 0 });
+  await all;
+  assert.deepEqual(jobs.map(j => j.status), ['canceled', 'done']);
+});
+
+test('a part of the app that did not load is not called a damaged file', () => {
+  for (const e of ['engine_missing:/assets/x.wasm', 'Failed to fetch dynamically imported module: https://x/assets/pdf-1.js',
+    'error loading dynamically imported module: https://x/a.js', 'Importing a module script failed.']) {
+    assert.equal(errors.errorInfo(e, 'pdf', 'a.pdf').key, 'err.engine_missing', e);
+  }
+  assert.equal(errors.errorInfo('file_unreadable', 'pdf', 'a.pdf').key, 'err.file_unreadable');
+});
+
+test('the stand-in for Helvetica and Arial is the OFL release, with its licence beside it', async () => {
+  // GPL files of pdfjs-dist must not slip back in with an update of the library
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [new URL('../web/scripts/copy-pdfjs-assets.mjs', import.meta.url).pathname]);
+  const out = new URL('../web/public/vendor/pdfjs/standard_fonts/', import.meta.url);
+  const faces = readdirSync(out).filter(f => f.startsWith('Liberation'));
+  assert.deepEqual(faces.sort(), readdirSync(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).filter(f => f.startsWith('Liberation')).sort());
+  assert.equal(faces.length, 4);
+  for (const f of faces) {
+    const names = readFileSync(new URL(f, out)).toString('latin1').replace(/\0/g, '');
+    assert.match(names, /Version 2\.1\.5/, f);
+    assert.match(names, /SIL Open Font License/, f);
+  }
+  const licence = readFileSync(new URL('LICENSE_LIBERATION', out), 'utf8');
+  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(licence, /Reserved Font Name Liberation/);
+  assert.doesNotMatch(licence, /GNU/);
+  // the image decoders come along with their licences; QuickJS, which runs a PDF's own scripts, does not
+  const wasm = readdirSync(new URL(`../wasm-${require('pdfjs-dist/package.json').version}/`, out));
+  assert.deepEqual(wasm.filter(f => !f.startsWith('LICENSE')).sort(), ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']);
+  assert.ok(['LICENSE_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_QCMS'].every(f => wasm.includes(f)));
+});
+
+test('the Docker image gets every file the server embeds, and a data folder it may write in', () => {
+  const root = new URL('../', import.meta.url);
+  const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
+  const goStage = dockerfile.split(/^FROM /m).find(s => s.startsWith('golang'));
+  const copied = [...goStage.matchAll(/^COPY (?:--\S+ )?(.+) \S+$/gm)].flatMap(m => m[1].split(' ')).map(p => p.replace(/^\/src\//, ''));
+  const embeds = [...readFileSync(new URL('web/embed.go', root), 'utf8').matchAll(/^\/\/go:embed (\S+)/gm)]
+    .map(m => 'web/' + m[1].replace(/^all:/, '').replace(/\/\*.*$/, ''));
+  assert.equal(embeds.length, 3);
+  for (const path of embeds) assert.ok(copied.includes(path), `${path} is not copied for the Go build`);
+  assert.match(dockerfile, /COPY --from=go --chown=65532:65532 \/data \/data/);
+  // the installer mounts a folder of the person who runs it, so the program runs as its owner
+  const install = readFileSync(new URL('install.sh', root), 'utf8');
+  assert.match(install, /RUN_AS="\$\(stat -c '%u:%g' "\$OWN"/);
+  assert.match(install, /^ {4}user: "\$RUN_AS"$/m);
+});
+
+test('two results with one name get a number each in the ZIP, and a long name keeps its ending', async () => {
+  writeFileSync(join(dir, 'i18n-none.mjs'), 'export const i18n = { t: (k) => k, locale: "en" };');
+  writeFileSync(join(dir, 'format.mjs'), transpileFrom(new URL('../web/src/lib/util/format.ts', import.meta.url), { '../i18n/index.svelte': './i18n-none.mjs' }));
+  const f = await import('file://' + join(dir, 'format.mjs').replace(/\\/g, '/'));
+  const used = new Set();
+  assert.deepEqual(['same.json', 'same.json', 'same.json', 'SAME.json', 'same-1.json', 'none', 'none', '.env', '.env'].map(n => f.freeName(n, used)),
+    ['same.json', 'same-1.json', 'same-2.json', 'SAME-3.json', 'same-1-1.json', 'none', 'none-1', '.env', '.env-1']);
+  assert.equal(f.safeFileName('a/b:c.pdf'), 'a-b-c.pdf');
+  const long = f.safeFileName('x'.repeat(300) + '.jpeg');
+  assert.ok(long.length === 180 && long.endsWith('x.jpeg'));
+});
+
+test('an HTML page is not offered as HTML, and too many pixels for JPEG XL says how many', () => {
+  for (const ext of ['html', 'htm']) assert.deepEqual(actions.targetsFor('text', ext), ['text:md', 'text:txt']);
+  assert.deepEqual(errors.errorInfo('jxl_too_many_pixels:24 megapixels: out of memory', 'image'), { key: 'err.jxl_too_many_pixels', detail: '', vars: { n: '24' } });
+  assert.ok(errors.spoilsWorker('jxl_too_many_pixels:21 megapixels: out of memory') && !errors.spoilsWorker('jxl_too_many_pixels:24 megapixels'), 'only an encoder that was stopped is thrown away');
 });

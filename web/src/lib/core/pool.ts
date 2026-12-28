@@ -1,5 +1,6 @@
 import type { ActionId, Detection, JobResult } from './types';
 import type { WorkerJob, WorkerOut } from './convert.worker';
+import { spoilsWorker } from './errors';
 
 /** Can a worker draw? OffscreenCanvas is the only canvas a worker has. */
 const WORKER_CANVAS = typeof OffscreenCanvas !== 'undefined';
@@ -86,16 +87,30 @@ export class Pool {
     const worker = new Worker(new URL('./convert.worker.ts', import.meta.url), { type: 'module' });
     const slot: Slot = { worker, busy: false };
     worker.onmessage = (e: MessageEvent<WorkerOut>) => this.onMessage(slot, e.data);
-    worker.onerror = (e) => {
-      if (slot.current) {
-        slot.current.reject(new Error(`worker_crash:${e.message || 'unknown'}`));
-        slot.current = undefined;
-      }
-      slot.busy = false;
+    let started = false;
+    worker.addEventListener('message', () => { started = true; }, { once: true });
+    // A worker that crashed or never loaded answers nothing more: a job given to it would wait for ever.
+    // One that fails before its first message did not load (offline, or an update replaced its file).
+    const broken = (e: Event) => {
+      e.preventDefault();
+      const cur = slot.current;
+      this.drop(slot);
+      cur?.reject(new Error(`${started ? 'worker_crash' : 'engine_missing'}:${(e as ErrorEvent).message || 'unknown'}`));
       this.drain();
     };
+    worker.onerror = broken;
+    worker.onmessageerror = broken;
     this.slots.push(slot);
     return slot;
+  }
+
+  /** Stop a worker for good; the next job gets a new one. */
+  private drop(slot: Slot): void {
+    slot.worker.terminate();
+    slot.current = undefined;
+    slot.busy = false;
+    const i = this.slots.indexOf(slot);
+    if (i >= 0) this.slots.splice(i, 1);
   }
 
   private onMessage(slot: Slot, msg: WorkerOut): void {
@@ -118,6 +133,7 @@ export class Pool {
       });
     } else {
       cur.reject(Object.assign(new Error(msg.message), { canceled: msg.canceled }));
+      if (!msg.canceled && spoilsWorker(msg.message)) this.drop(slot);
     }
     slot.current = undefined;
     slot.busy = false;
@@ -180,25 +196,23 @@ export class Pool {
     });
     const cancel = () => {
       if (settled) return;
-      const qi = this.queue.findIndex(q => (q as unknown as { payload: typeof payload }).payload.id === payload.id);
+      const qi = this.queue.findIndex(q => q.jobId === jobId);
       if (qi >= 0) {
         const [removed] = this.queue.splice(qi, 1);
         removed.reject(Object.assign(new Error('canceled'), { canceled: true }));
         return;
       }
-      const slot = this.slots.find(s => s.current && (s.current as unknown as { payload: typeof payload }).payload.id === payload.id);
+      const slot = this.slots.find(s => s.current?.jobId === jobId);
       if (slot) {
-        slot.worker.postMessage({ type: 'cancel', id: slot.current!.jobId });
-        // if the engine cannot interrupt itself, replace the worker entirely
+        slot.worker.postMessage({ type: 'cancel', id: jobId });
+        // if the engine cannot interrupt itself, replace the worker entirely (this run only: by then the
+        // same file may have been started again, with a run of its own)
         setTimeout(() => {
-          if (slot.current && (slot.current as unknown as { payload: typeof payload }).payload.id === payload.id) {
-            slot.worker.terminate();
-            slot.current.reject(Object.assign(new Error('canceled'), { canceled: true }));
-            slot.current = undefined;
-            slot.busy = false;
-            this.slots.splice(this.slots.indexOf(slot), 1);
-            this.drain();
-          }
+          const cur = slot.current;
+          if (cur?.jobId !== jobId) return;
+          this.drop(slot);
+          cur.reject(Object.assign(new Error('canceled'), { canceled: true }));
+          this.drain();
         }, 1500);
       }
     };
@@ -218,13 +232,18 @@ export class Pool {
     const ac = new AbortController();
     let release: (() => void) | null = null;
     let canceled = false;
+    let stop: (e: Error) => void = () => {};
+    const stopped = new Promise<never>((_, rej) => { stop = rej; });
+    stopped.catch(() => {});
 
-    const promise = (async () => {
+    const work = (async () => {
       release = await this.acquireMainThread();
       if (canceled) throw Object.assign(new Error('canceled'), { canceled: true });
       const { runJob } = await import('./run');
-      // let the browser paint the card before the main thread gets busy
-      await new Promise(r => requestAnimationFrame(() => r(null)));
+      // let the browser paint the card before the main thread gets busy; a tab in the background paints
+      // nothing and would wait here until the person comes back, so there the timer goes on
+      await new Promise(r => { requestAnimationFrame(() => r(null)); setTimeout(() => r(null), 100); });
+      if (canceled) throw Object.assign(new Error('canceled'), { canceled: true });
       return runJob({
         file: payload.file,
         group: payload.group,
@@ -241,8 +260,9 @@ export class Pool {
     const cancel = () => {
       canceled = true;
       ac.abort();
+      stop(Object.assign(new Error('canceled'), { canceled: true })); // the card stops now, also while it waits its turn
     };
-    return { promise, cancel };
+    return { promise: Promise.race([work, stopped]), cancel };
   }
 
   dispose(): void {

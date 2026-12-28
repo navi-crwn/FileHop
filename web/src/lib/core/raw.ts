@@ -130,6 +130,17 @@ export function jpegOrientation(b: Uint8Array): number {
   return 0;
 }
 
+/** Orientation written in the EXIF block of a WebP; 0 when it has none. */
+export function webpOrientation(b: Uint8Array): number {
+  const word = (p: number) => String.fromCharCode(...b.subarray(p, p + 4));
+  for (let p = 12; p + 8 <= b.length;) {
+    const len = b[p + 4] | (b[p + 5] << 8) | (b[p + 6] << 16) | (b[p + 7] * 2 ** 24);
+    if (word(p) === 'EXIF') return tiffOrientation(b, word(p + 8) === 'Exif' ? p + 14 : p + 8); // some programs keep the JPEG prefix
+    p += 8 + len + (len % 2);
+  }
+  return 0;
+}
+
 /** Canvas transform [a, b, c, d, e, f] that draws a w × h picture upright, and whether it swaps the sides. */
 export function orientationMatrix(o: number, w: number, h: number): { m: [number, number, number, number, number, number]; swap: boolean } {
   switch (o) {

@@ -16,12 +16,17 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd cmd
 COPY internal internal
-COPY web/embed.go web/
+# what web/embed.go puts into the binary: the app, the changelog and the languages
+COPY web/embed.go web/changelog.json web/
+COPY web/src/lib/i18n web/src/lib/i18n
 COPY --from=web /src/web/dist web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /filehop ./cmd/filehop
+RUN mkdir /data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=go /filehop /filehop
+# the program runs without root: the folder for its database must be its own
+COPY --from=go --chown=65532:65532 /data /data
 ENV FILEHOP_ADDR=:8080 FILEHOP_DB=/data/filehop.db
 VOLUME /data
 EXPOSE 8080

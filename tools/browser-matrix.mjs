@@ -26,6 +26,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { PDFDocument } from 'pdf-lib';
+import { unzipSync } from 'fflate';
+import { gunzipSync } from 'node:zlib';
 
 const base = process.argv[2] ?? 'http://localhost:4181';
 const engines = (process.argv[3] ?? 'chromium,webkit,firefox').split(',');
@@ -50,6 +52,9 @@ const magic = {
   png: b => b.subarray(1, 4).toString() === 'PNG',
   pdf: b => b.subarray(0, 4).toString() === '%PDF',
   zip: b => b[0] === 0x50 && b[1] === 0x4b,
+  // the scan is a photo: a page without it is an empty PNG of a few hundred bytes
+  drawn: b => Object.values(unzipSync(b)).every(png => magic.png(Buffer.from(png)) && png.length > 2000),
+  gz: b => gunzipSync(b).equals(readFileSync(f('sample.pdf'))),
   json: b => { try { JSON.parse(b.toString()); return true; } catch { return false; } },
   yaml: b => /^\s*-?\s*\w+:/m.test(b.toString()),
   html: b => /<(p|h1|ul|strong)/.test(b.toString()),
@@ -57,6 +62,7 @@ const magic = {
 };
 
 const f = n => join(td, n);
+const fx = n => resolve(`tools/fixtures-${n}.pdf`);
 const sha = createHash('sha256').update(readFileSync(bin)).digest('hex');
 
 /* expect: a magic key, 'hash' (compare with node:crypto) or 'error' (must be refused) */
@@ -66,6 +72,8 @@ const CASES = [
   { cat: 'image', files: [f('sample.png')], target: 'PDF', expect: 'pdf' },
   { cat: 'image', files: [f('sample.jpg')], target: 'PNG', expect: 'png' },
   { cat: 'image', files: [f('sample.jpg')], target: 'WebP', expect: 'webp' },
+  { cat: 'image', files: [f('sample.jpg')], target: 'PDF', expect: 'pdf' },
+  { cat: 'image', files: [f('sample.png')], target: 'ZIP', expect: 'zip' },
   { cat: 'image', files: [f('sample.heic')], target: 'JPEG', expect: 'jpeg' },
   { cat: 'image', files: [f('sample.heic')], target: 'PNG', expect: 'png' },
   { cat: 'image', files: [f('sample.jxl')], target: 'PNG', expect: 'png' },
@@ -77,6 +85,11 @@ const CASES = [
   { cat: 'pdf', files: [f('sample.pdf')], target: 'Split', expect: 'zip' },
   { cat: 'pdf', files: [f('sample.pdf')], target: 'Pages → PNG', expect: 'zip' },
   { cat: 'pdf', files: [f('sample.pdf')], target: 'Rotate 90°', expect: 'pdf' },
+  { cat: 'pdf', files: [fx('scan')], target: 'Pages → PNG', expect: 'drawn' },
+  { cat: 'pdf', files: [fx('protected')], target: 'Split', expect: 'error' },
+  { cat: 'pdf', files: [fx('protected')], target: 'Pages → PNG', expect: 'error' },
+  { cat: 'pdf', files: [fx('locked')], target: 'Info', expect: 'json' },
+  { cat: 'pdf', files: [f('sample.pdf')], target: 'GZIP', expect: 'gz' },
   { cat: 'pdf', files: [f('sample.pdf')], target: 'Info', expect: 'json' },
   { cat: 'pdf', files: [f('sample.pdf'), pdf2], target: 'Merge', expect: 'pdf', pages: 6 },
   { cat: 'pdf', files: [f('hostile-openaction.pdf')], target: 'Info', expect: 'json' },

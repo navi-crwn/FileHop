@@ -8,7 +8,7 @@
 // Nothing is kept as "the file" until the page has compared the hash and size with what the
 // sender announced and sent `commit`; `abort` throws the data away.
 import { createSHA256 } from 'hash-wasm';
-import { BLOB_LIMIT } from './pure';
+import { ACK_EVERY, BLOB_LIMIT } from './pure';
 
 type Store = 'fs' | 'opfs' | 'blob';
 let hasher: Awaited<ReturnType<typeof createSHA256>>;
@@ -46,7 +46,7 @@ async function sweep(d: any, page: string) {
 }
 
 async function open(m: { id: string; size: number; store: string; page: string; handle?: unknown }) {
-  size = m.size; got = 0; wrote = 0; parts = []; failed = false; chain = Promise.resolve();
+  size = m.size; got = 0; wrote = 0; reported = 0; parts = []; failed = false; chain = Promise.resolve();
   hasher = await createSHA256();
   if (m.handle && m.store !== 'opfs' && m.store !== 'blob') {
     try {
@@ -78,10 +78,18 @@ async function open(m: { id: string; size: number; store: string; page: string; 
   post({ t: 'ready', store });
 }
 
+// Progress for the page, at most ten times a second, but always once ACK_EVERY bytes were written since the
+// last report. The sender stops after WINDOW unconfirmed bytes, and when a whole window is written within
+// those 100 ms no later chunk comes to trigger a report: both sides would wait for each other for good.
 let lastReport = 0;
+let reported = 0;
 function report(force = false) {
   const now = performance.now();
-  if (force || now - lastReport > 100) { lastReport = now; post({ t: 'written', n: wrote }); }
+  if (force || now - lastReport > 100 || wrote - reported >= ACK_EVERY) {
+    lastReport = now;
+    reported = wrote;
+    post({ t: 'written', n: wrote });
+  }
 }
 
 function chunk(buf: ArrayBuffer) {

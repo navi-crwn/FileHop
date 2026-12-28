@@ -2,13 +2,14 @@
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { i18n, actionLabel } from '../i18n/index.svelte';
-  import { cardTargets, actionDef, isHash, hasTarget } from '../core/actions';
-  import type { Job } from '../core/types';
-  import { fmtSize } from '../util/format';
+  import { cardTargets, anyFileTargets, actionDef, isHash, hasTarget, NOT_OPENED } from '../core/actions';
+  import type { Job, Note } from '../core/types';
+  import { fmtSize, fmtLimit, fmtNum } from '../util/format';
   import { looksLikePages, pagesToSpec, pickedPages } from '../core/pages';
   import { pdfThumbs, dropThumbs, MAX_THUMBS, type ThumbSet } from '../core/thumbs';
   import { account } from '../account.svelte';
   import { errorInfo } from '../core/errors';
+  import { largestFile } from '../core/limits';
   import { canSaveToPixelHop, saveToPixelHop, saveErrorKey } from '../core/pixelhop';
 
   interface Props {
@@ -26,12 +27,14 @@
     onAgain?: (id: Job['action']) => void;
     onOpt: (key: string, value: number | string) => void;
     onRun: () => void;
+    /** a protected PDF: try again with this password */
+    onPassword?: (password: string) => void;
     onCancel: () => void;
     onRemove: () => void;
     onDownload: () => void;
   }
 
-  let { job, pdfCount, absorbed = false, mergeBusy = false, mergeNames = [], onAction, onAgain, onOpt, onRun, onCancel, onRemove, onDownload }: Props = $props();
+  let { job, pdfCount, absorbed = false, mergeBusy = false, mergeNames = [], onAction, onAgain, onOpt, onRun, onPassword, onCancel, onRemove, onDownload }: Props = $props();
 
   // Save to PixelHop: the one place a result leaves the browser, so it asks first and says so.
   let px = $state<'idle' | 'confirm' | 'sending' | 'done' | 'error'>('idle');
@@ -46,6 +49,12 @@
   }
   let copied = $state(false);
 
+  function noteText(n: Note): string {
+    if (typeof n === 'string') return n;
+    const vars = Object.entries(n.vars).map(([k, v]) => [k, typeof v === 'number' ? fmtNum(v, i18n.locale) : v]);
+    return i18n.t(n.key, Object.fromEntries(vars));
+  }
+
   // While another card is building the group's merge, this card's retry waits:
   // native disabled, with a visible line under the error that the button points at
   // for screen readers. Only a failed or stopped card has a Retry to block.
@@ -56,6 +65,9 @@
   // Merge is not a card target: it lives on the PDF group (see App.svelte), so one card can never
   // pick it alone and fail with "needs two PDFs"
   const targets = $derived(cardTargets(job.det.category, job.det.ext));
+  // the last ones work for any file: they get a row of their own, so the formats stay easy to find
+  const anyTargets = $derived(anyFileTargets(job.det.category, job.det.ext));
+  const ownTargets = $derived(targets.filter(t => !anyTargets.includes(t)));
   const def = $derived(actionDef(job.action));
   const icon = $derived(
     job.det.category === 'pdf' ? 'pdf'
@@ -89,7 +101,19 @@
 
   // never a raw code or a library's own sentence: see core/errors.ts
   const err = $derived(errorInfo(job.error, job.det.category, job.name));
-  const errText = $derived(err.key ? i18n.t(err.key) : '');
+  const tooLarge = (largest: number) => i18n.t('err.file_too_large', { size: fmtLimit(largest) });
+  const errText = $derived(err.largest ? tooLarge(err.largest) : err.key ? i18n.t(err.key, err.vars) : '');
+  // said on the card as soon as the target is picked, before anything starts
+  const largest = $derived(largestFile(job.action, job.det));
+
+  // a protected PDF that only has to be read opens with its password
+  const askPassword = $derived(!!onPassword && job.status === 'error' && (err.key === 'err.pdf_password' || err.key === 'err.pdf_password_wrong'));
+  let password = $state('');
+  function unlock(e: SubmitEvent) {
+    e.preventDefault();
+    if (password) onPassword?.(password);
+    password = '';
+  }
 
   const saving = $derived.by(() => {
     if (!job.result || isHash(job.action)) return null;
@@ -130,10 +154,11 @@
     if (!wantThumbs || untrack(() => thumbs || thumbsFailed)) return;
     const ctl = new AbortController();
     let got: ThumbSet | null = null;
-    pdfThumbs(job.file, ctl.signal, (set) => { thumbs = set; })
+    pdfThumbs(job.file, ctl.signal, (set) => { if (!ctl.signal.aborted) thumbs = set; })
       .then((set) => { got = set; if (!ctl.signal.aborted) thumbs = set; })
       .catch(() => { if (!ctl.signal.aborted) thumbsFailed = true; });
-    return () => { ctl.abort(); if (got) dropThumbs(got); };
+    // the addresses stop working here, so the pictures go too: coming back to Pick pages draws them again
+    return () => { ctl.abort(); if (got) dropThumbs(got); thumbs = null; };
   });
   const picked = $derived(thumbs ? pickedPages(String(job.opts.pages ?? ''), thumbs.total) : new Set<number>());
   function togglePage(i: number) {
@@ -150,6 +175,19 @@
     return looksLikePages(spec);
   });
 </script>
+
+{#snippet chip(t: Job['action'])}
+  {@const td = actionDef(t)}
+  {#if td}
+    <button
+      type="button"
+      class="chip"
+      class:on={job.action === t}
+      aria-pressed={job.action === t}
+      onclick={() => onAction(t)}
+    >{actionLabel(td)}</button>
+  {/if}
+{/snippet}
 
 <article class="card {job.status}">
   <div class="ico" aria-hidden="true">
@@ -182,10 +220,10 @@
       <span>{fmtSize(job.size)}</span>
       <span class="dot"></span>
       <span class="mono">{job.det.mime}</span>
-      {#if job.result?.note}
+      {#each job.result?.note ?? [] as n, i (i)}
         <span class="dot"></span>
-        <span>{job.result.note}</span>
-      {/if}
+        <span>{noteText(n)}</span>
+      {/each}
       {#if job.det.mime === 'image/x-raw'}
         <span class="dot"></span>
         <span>{i18n.t('note.raw_preview')}</span>
@@ -205,24 +243,31 @@
 
     {#if job.status !== 'done' && job.status !== 'merged' && job.status !== 'running' && !absorbed}
       <div class="targets" role="group" aria-label={i18n.t('job.target')}>
-        {#each targets as t (t)}
-          {@const td = actionDef(t)}
-          {#if td}
-            <button
-              type="button"
-              class="chip"
-              class:on={job.action === t}
-              aria-pressed={job.action === t}
-              onclick={() => onAction(t)}
-            >{actionLabel(td)}</button>
-          {/if}
-        {/each}
+        {#each ownTargets as t (t)}{@render chip(t)}{/each}
       </div>
+      {#if anyTargets.length}
+        <div class="targets as-is" role="group" aria-label={i18n.t('job.as_is')}>
+          <span class="small muted again-label">{i18n.t('job.as_is')}</span>
+          {#each anyTargets as t (t)}{@render chip(t)}{/each}
+        </div>
+      {/if}
 
       {#if !hasTarget(job)}
         <p class="muted small target-hint choose-hint">{i18n.t(pdfCount > 1 ? 'job.choose_pdf_many' : 'job.choose_pdf')}</p>
       {:else if job.action === 'pdf:merge' && !absorbed}
         <p class="muted small target-hint">{i18n.t('job.merge_here')}</p>
+      {/if}
+
+      {#if job.status === 'queued' && job.size > largest}
+        <p class="err too-large"><Icon name="alert" size={15} /><span>{tooLarge(largest)}</span></p>
+      {/if}
+
+      {#if NOT_OPENED.has(job.det.ext)}
+        <p class="muted small target-hint">{i18n.t('hint.not_opened', { label: job.det.label })}</p>
+      {/if}
+
+      {#if job.det.category === 'image' && (job.action === 'archive:zip' || job.action === 'archive:gz')}
+        <p class="muted small target-hint">{i18n.t('hint.photo_as_is')}</p>
       {/if}
 
       {#if def?.hintKey}
@@ -298,12 +343,12 @@
         {/if}
         <span class="badge ok">{fmtSize(job.result.size)}</span>
         {#if saving}<span class="muted">{saving}</span>{/if}
-        {#if job.result.pages}<span class="muted">{i18n.t('job.pages', { n: job.result.pages })}</span>{/if}
+        {#if job.result.pages}<span class="muted">{i18n.t('job.pages', { n: fmtNum(job.result.pages, i18n.locale) })}</span>{/if}
         {#if job.result.hash}
           <code class="hash">{job.result.hash}</code>
         {/if}
         {#if job.result.listing?.length}
-          <span class="muted">{i18n.t('job.entries', { n: job.result.listing.length })}</span>
+          <span class="muted">{i18n.t('job.entries', { n: fmtNum(job.result.listing.length, i18n.locale) })}</span>
         {/if}
       </div>
       {#if account.signedIn && account.pixelhop && canSaveToPixelHop(job.result, account.pixelhop.max)}
@@ -321,7 +366,7 @@
           {:else if px === 'done'}
             <span class="small ok-text" aria-live="polite">{i18n.t(pxDup ? 'save.duplicate' : 'save.done')} {#if pxLink}<a class="px-link" href={pxLink} target="_blank" rel="noopener">{i18n.t('save.open')}</a>{/if}</span>
           {:else}
-            <p class="err px-err" role="alert"><Icon name="alert" size={15} /><span>{i18n.t(saveErrorKey(pxErr), { max: fmtSize(account.pixelhop.max) })}</span></p>
+            <p class="err px-err" role="alert"><Icon name="alert" size={15} /><span>{i18n.t(saveErrorKey(pxErr))}</span></p>
             <span class="px-row">
               {#if pxErr === 'no_account' || pxErr === 'unsure'}<a class="mini secondary" href={account.pixelhop.url} target="_blank" rel="noopener">{i18n.t('save.open_pixelhop')}</a>{/if}
               <button class="mini" type="button" onclick={() => (px = 'confirm')}>{i18n.t('job.retry')}</button>
@@ -352,6 +397,14 @@
       {/if}
     {:else if job.status === 'error'}
       <p class="err"><Icon name="alert" size={15} /><span>{errText}</span></p>
+      {#if askPassword}
+        <!-- the password is used in this tab only; autocomplete is off so no password manager offers to keep it for this site -->
+        <form class="unlock" onsubmit={unlock}>
+          <input class="field-input" type="password" autocomplete="off" aria-label={i18n.t('pdf.password')} placeholder={i18n.t('pdf.password')} bind:value={password} />
+          <button class="mini secondary" type="submit" disabled={!password}>{i18n.t('pdf.unlock')}</button>
+        </form>
+        <p class="muted small target-hint">{i18n.t('pdf.password_note')}</p>
+      {/if}
       {#if err.detail}
         <details class="err-detail"><summary>{i18n.t('err.details')}</summary><code>{err.detail}</code></details>
       {/if}
@@ -373,7 +426,7 @@
       {#if job.result?.hash}
         <button class="mini" type="button" onclick={copyHash}>{copied ? i18n.t('job.copied') : i18n.t('job.copy_hash')}</button>
       {/if}
-    {:else}
+    {:else if !askPassword}
       <button class="mini" type="button" onclick={onRun} disabled={retryBlocked} aria-describedby={retryBlocked ? 'retry-wait-' + job.id : undefined}><Icon name="refresh" size={14} />{i18n.t('job.retry')}</button>
     {/if}
   </div>
@@ -418,6 +471,8 @@
   .out-name { display: inline-flex; align-items: center; gap: 5px; font: 600 12.5px var(--mono); color: var(--text); min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .again { margin-top: 10px; align-items: center; }
   .again-label { margin-right: 2px; }
+  .as-is { margin-top: 8px; align-items: center; }
+  .unlock { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
   .mismatch-note { margin: 2px 0 0; max-width: 60ch; }
   .err-detail { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .err-detail summary { cursor: pointer; }
@@ -428,7 +483,7 @@
   .thumb[aria-pressed="true"] { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in oklab, var(--amber) 35%, transparent); }
   .thumb[aria-pressed="true"] img { opacity: 1; }
   .thumb .pn { position: absolute; left: 4px; bottom: 4px; min-width: 20px; padding: 1px 5px; border-radius: 6px; font: 600 11px var(--mono); color: var(--text); background: var(--panel); border: 1px solid var(--line-2); }
-  .thumb[aria-pressed="true"] .pn { background: var(--amber); border-color: var(--amber); color: #1a1205; }
+  .thumb[aria-pressed="true"] .pn { background: var(--amber); border-color: var(--amber); color: var(--on-accent); }
   .thumbs-hint { flex-basis: 100%; margin: 0; }
   .wait { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 </style>

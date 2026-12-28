@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -250,8 +252,7 @@ func (a *App) pixelSave(w http.ResponseWriter, r *http.Request) {
 		pixelFail(w, http.StatusUnauthorized, "not_signed_in")
 		return
 	}
-	if !a.send.allow("px"+u.Sub, pixelPerMinute, time.Minute) {
-		w.Header().Set("Retry-After", "60")
+	if !a.within(w, "px"+u.Sub, pixelPerMinute, time.Minute) {
 		pixelFail(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
@@ -262,6 +263,7 @@ func (a *App) pixelSave(w http.ResponseWriter, r *http.Request) {
 	}
 	// one save per person and a handful in all, so the memory held for bodies has a ceiling
 	if why := a.px.enter(u.Sub); why != "" {
+		w.Header().Set("Retry-After", "5")
 		pixelFail(w, map[string]int{"person": http.StatusTooManyRequests, "full": http.StatusServiceUnavailable}[why], "busy")
 		return
 	}
@@ -283,23 +285,41 @@ func (a *App) pixelSave(w http.ResponseWriter, r *http.Request) {
 	}
 	// One upstream call at a time from this server: all of FileHop's calls reach PixelHop from one
 	// address, and PixelHop allows one unverified body in flight per address.
-	a.px.up.Lock()
-	status, env, err := a.pixelCall(r.Context(), u.Sub, pathQ, body)
+	// Waiting for the turn, the call and the retry share one time budget, and the answer may take that long: the
+	// server's own write limit (60 s) would otherwise cut the connection after the file was stored.
+	ctx, cancel := context.WithTimeout(r.Context(), pixelBudget)
+	defer cancel()
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(pixelBudget + 10*time.Second))
+	for !a.px.up.TryLock() {
+		select {
+		case <-ctx.Done(): // nothing was sent yet
+			w.Header().Set("Retry-After", "5")
+			pixelFail(w, http.StatusServiceUnavailable, "busy")
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	status, env, err := a.pixelCall(ctx, u.Sub, pathQ, body)
 	if err == nil && pixelRetryable(status, env.Error) {
 		// PixelHop was busy or did not get the body in time: once more, after a short pause, signed afresh
 		// (new nonce and timestamp: a nonce works only once)
 		time.Sleep(pixelRetryPause)
-		status, env, err = a.pixelCall(r.Context(), u.Sub, pathQ, body)
+		status, env, err = a.pixelCall(ctx, u.Sub, pathQ, body)
 	}
 	a.px.up.Unlock()
-	if errors.Is(err, context.DeadlineExceeded) {
-		// PixelHop may have stored the file and answered too late: that cannot be known from here, so the
-		// page says so (look in PixelHop before trying again) instead of "could not save"
-		pixelFail(w, http.StatusGatewayTimeout, "unsure")
+	var dial *net.OpError
+	switch {
+	case err == nil:
+	case errors.As(err, &dial) && dial.Op == "dial", errors.Is(err, errPixelDown):
+		// PixelHop is not running, or what stands in front of it says so: nothing was stored
+		w.Header().Set("Retry-After", "60")
+		pixelFail(w, http.StatusServiceUnavailable, "down")
 		return
-	}
-	if err != nil {
-		pixelFail(w, http.StatusBadGateway, "failed")
+	default:
+		// The file went out and no answer came back (too late, or the connection broke): PixelHop may have
+		// stored it. That cannot be known from here, so the page says so (look in PixelHop before trying
+		// again) instead of "could not save".
+		pixelFail(w, http.StatusGatewayTimeout, "unsure")
 		return
 	}
 	if (status == http.StatusCreated || status == http.StatusOK) && env.OK {
@@ -325,9 +345,23 @@ func (a *App) pixelSave(w http.ResponseWriter, r *http.Request) {
 	case "unsupported_type":
 		pixelFail(w, http.StatusUnsupportedMediaType, "unsupported_type")
 	case "rate_limited":
+		w.Header().Set("Retry-After", env.retry("60"))
 		pixelFail(w, http.StatusTooManyRequests, "rate_limited")
 	case "busy", "body_timeout": // still so after the retry
+		w.Header().Set("Retry-After", env.retry("5"))
 		pixelFail(w, http.StatusServiceUnavailable, "busy")
+	case "account_suspended":
+		pixelFail(w, http.StatusForbidden, "suspended")
+	case "blocked_file":
+		pixelFail(w, http.StatusForbidden, "blocked")
+	case "read_only", "storage_full", "db_error":
+		w.Header().Set("Retry-After", env.retry("60"))
+		pixelFail(w, http.StatusServiceUnavailable, "down")
+	case "not_configured", "bad_signature", "stale_request", "replay":
+		// For the person this is PixelHop not taking files; whoever runs this server has something to set right.
+		log.Printf("save to pixelhop: PixelHop refuses this app (%s): compare FILEHOP_PIXELHOP_SECRET with HOP_STORE_SECRET_FILEHOP and PIXELHOP_STORE_CLIENTS there, and the clocks", env.Error)
+		w.Header().Set("Retry-After", "60")
+		pixelFail(w, http.StatusServiceUnavailable, "down")
 	default:
 		pixelFail(w, http.StatusBadGateway, "failed")
 	}
@@ -337,6 +371,13 @@ var pixelRetryPause = 500 * time.Millisecond
 
 // pixelTimeout bounds one call to PixelHop (a variable so a test can shorten it).
 var pixelTimeout = 40 * time.Second
+
+// pixelBudget bounds everything after the file is here: waiting for the turn, the call and the retry. It stays
+// under the 90 s nginx waits for an answer.
+var pixelBudget = 70 * time.Second
+
+// errPixelDown: the web server in front of PixelHop answered instead of PixelHop.
+var errPixelDown = errors.New("pixelhop is not reachable")
 
 // pixelRetryable: 503 busy (PixelHop has a body from this address in flight) and 408 body_timeout.
 func pixelRetryable(status int, code string) bool {
@@ -353,6 +394,16 @@ type pixelEnv struct {
 		Bytes     int64  `json:"bytes"`
 		Duplicate bool   `json:"duplicate"`
 	} `json:"data"`
+
+	retryAfter string // PixelHop's Retry-After, when it is a number of seconds
+}
+
+// retry is what to tell the page: PixelHop's own Retry-After, or def without one.
+func (e pixelEnv) retry(def string) string {
+	if n, err := strconv.Atoi(e.retryAfter); err == nil && n > 0 && n <= 3600 {
+		return e.retryAfter
+	}
+	return def
 }
 
 // pixelCall makes one signed POST /hop/media. Every call is signed anew: new nonce, new timestamp.
@@ -384,7 +435,14 @@ func (a *App) pixelCall(parent context.Context, actor, pathQ string, body []byte
 			(res.StatusCode == http.StatusOK && strings.HasPrefix(res.Header.Get("Content-Type"), "application/json")) {
 			return res.StatusCode, pixelEnv{OK: true}, nil
 		}
+		if res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusServiceUnavailable {
+			return 0, env, errPixelDown
+		}
+		if res.StatusCode != http.StatusGatewayTimeout && res.StatusCode != 524 { // a page of something else, not an answer of PixelHop
+			return res.StatusCode, pixelEnv{Error: "failed"}, nil
+		}
 		return 0, env, errors.New("unreadable answer")
 	}
+	env.retryAfter = res.Header.Get("Retry-After")
 	return res.StatusCode, env, nil
 }

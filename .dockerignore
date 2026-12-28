@@ -1,7 +1,14 @@
 node_modules
 web/node_modules
 web/dist
+.git
 .run
 testdata
-*.db
-.git
+**/*.db*
+.env*
+bin
+data
+backups
+start.sh
+compose.local.yml*
+deploy/generated

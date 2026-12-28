@@ -50,6 +50,10 @@ export interface ActionDef {
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'canceled' | 'merged';
 
+/** A word that is the same in every language ("800×600"), or a key of the dictionary: a converter runs in a
+    worker and does not know the language of the page. */
+export type Note = string | { key: string; vars: Record<string, string | number> };
+
 export interface JobResult {
   blob: Blob;
   name: string;
@@ -59,7 +63,8 @@ export interface JobResult {
   hash?: string;
   pages?: number;
   listing?: { name: string; size: number; dir?: boolean }[];
-  note?: string;
+  /** short facts about the result, shown on the card */
+  note?: Note[];
 }
 
 export interface Job {
@@ -70,6 +75,11 @@ export interface Job {
   det: Detection;
   action: ActionId;
   opts: Record<string, number | string>;
+  /** the account it was added in (accountMark): it goes when that account signs out or another one signs in.
+      false: added by a guest; undefined: added before the server had answered */
+  acct?: string | false;
+  /** typed for a protected PDF; only ever in this tab's memory, never in `opts` (those are kept after a reload) */
+  password?: string;
   status: JobStatus;
   progress: number;
   result?: JobResult;

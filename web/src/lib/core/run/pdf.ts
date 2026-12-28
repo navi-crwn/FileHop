@@ -1,52 +1,103 @@
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, PDFArray, PDFDict, PDFName, PDFPageLeaf, PDFRef, PDFStream, degrees, type PDFObject } from 'pdf-lib';
 import { zipSync } from 'fflate';
+import type { PDFPageProxy } from 'pdfjs-dist';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
 import { parsePages } from '../pages';
+import { pdfSetup } from '../pdfdata';
 import { makeCanvas, context2d, encodeCanvas } from '../canvas';
 
 /* PDFs are read with pdf.js (Apache-2.0) and written with pdf-lib (MIT).
-   No MuPDF, no Ghostscript: nothing here is AGPL. */
+   No MuPDF, no Ghostscript: nothing here is AGPL.
+
+   Protected PDFs: pdf.js can open one with its password, so pages to pictures and Info ask for it. pdf-lib
+   cannot decrypt at all, and told to go on anyway it writes a file of scrambled pages, so Merge, Split,
+   Rotate and Pick pages refuse a protected PDF. */
 
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
 
 async function pdfjs() {
   if (!pdfjsPromise) {
-    pdfjsPromise = import('pdfjs-dist').then(mod => {
-      mod.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
-      return mod;
-    });
+    pdfjsPromise = import('pdfjs-dist');
+    pdfjsPromise.catch(() => { pdfjsPromise = null; }); // the next PDF may try to load it again
   }
   return pdfjsPromise;
 }
 
-async function openDoc(file: File) {
+async function openDoc(file: File, password?: string) {
   const lib = await pdfjs();
-  const data = new Uint8Array(await file.arrayBuffer());
   // pdf.js 6 has no eval path at all (the isEvalSupported switch is gone from the
   // API because the code it guarded was removed), so a PDF cannot run script here.
-  //
-  // Pages are drawn on an OffscreenCanvas inside the conversion worker. There
-  // pdf.js cannot register a FontFace for the page, so glyphs fell back to a
-  // font without them and every letter came out as an empty box. With
-  // disableFontFace pdf.js draws each glyph as a path from the font program
-  // itself, which works in a worker and on the main thread alike. A font that
-  // is named but not embedded is then read from the bundled standard fonts
-  // (a system font cannot be drawn as paths, hence useSystemFonts: false).
-  const task = lib.getDocument({
-    data,
-    disableFontFace: true,
-    useSystemFonts: false,
-    standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-    cMapUrl: '/vendor/pdfjs/cmaps/',
-    cMapPacked: true
-  });
-  const doc = await task.promise;
-  return { doc, task };
+  const task = lib.getDocument({ ...pdfSetup(lib), data: new Uint8Array(await file.arrayBuffer()), password });
+  try {
+    return { doc: await task.promise, task };
+  } catch (e) {
+    await task.destroy().catch(() => {});
+    if ((e as Error)?.name === 'PasswordException') throw new Error(password ? 'pdf_password_wrong' : 'pdf_password');
+    throw e;
+  }
 }
 
-/** "1-3,7,9-" → zero-based page indices, clamped to the document. */
+/** Open a PDF to change it. A protected one is refused, also when it opens without a password (only
+    printing or editing is locked): its content is encrypted all the same. */
+async function loadForEdit(file: File): Promise<PDFDocument> {
+  try {
+    return await PDFDocument.load(await file.arrayBuffer());
+  } catch (e) {
+    if (/is encrypted/i.test((e as Error)?.message ?? '')) throw new Error(`pdf_encrypted:${file.name}`);
+    throw e;
+  }
+}
+
+/** Remove what a picked page dragged along. pdf-lib copies everything a page points to, so a link in a table
+    of contents, or a form field spread over several pages, brought whole other pages into the file: not
+    shown, but there for anyone who looks inside. Pages that were not picked go, and so does everything only
+    they used. */
+export function dropHiddenPages(doc: PDFDocument): void {
+  const { context } = doc;
+  const N = PDFName.of;
+  const shown = new Set<PDFRef>(doc.getPages().map(p => p.ref));
+
+  // a form field on this page points up to its form, and from there to the fields of every other page
+  for (const page of doc.getPages()) {
+    const annots = page.node.Annots();
+    for (let i = 0; i < (annots?.size() ?? 0); i++) {
+      const widget = annots!.lookup(i);
+      if (!(widget instanceof PDFDict) || widget.get(N('Subtype')) !== N('Widget')) continue;
+      let up = widget.lookup(N('Parent'));
+      for (let hops = 0; up instanceof PDFDict && hops < 32; hops++) {
+        for (const key of ['FT', 'Ff', 'V', 'DA', 'Opt', 'MaxLen']) {
+          const value = up.get(N(key));
+          if (value && !widget.has(N(key))) widget.set(N(key), value);
+        }
+        up = up.lookup(N('Parent'));
+      }
+      widget.delete(N('Parent'));
+    }
+  }
+
+  for (const [ref, obj] of context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFPageLeaf && !shown.has(ref)) context.delete(ref);
+  }
+  const used = new Set<PDFRef>();
+  const todo: (PDFObject | undefined)[] = Object.values(context.trailerInfo);
+  while (todo.length) {
+    const o = todo.pop();
+    if (o instanceof PDFRef) {
+      if (used.has(o)) continue;
+      used.add(o);
+      todo.push(context.lookup(o));
+    } else if (o instanceof PDFArray) {
+      for (const x of o.asArray()) todo.push(x);
+    } else if (o instanceof PDFDict) {
+      for (const x of o.values()) todo.push(x);
+    } else if (o instanceof PDFStream) {
+      todo.push(o.dict);
+    }
+  }
+  for (const [ref] of context.enumerateIndirectObjects()) if (!used.has(ref)) context.delete(ref);
+}
 
 export async function runPdf(ctx: RunCtx): Promise<JobResult> {
   const { file, action, opts } = ctx;
@@ -78,14 +129,14 @@ async function merge(ctx: RunCtx): Promise<JobResult> {
   let i = 0;
   for (const f of files) {
     throwIfAborted(signal);
-    const src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true });
+    const src = await loadForEdit(f);
     const pages = await out.copyPages(src, src.getPageIndices());
     pages.forEach(p => out.addPage(p));
     i++;
     onProgress(i / (files.length + 1), 'merge');
   }
   out.setProducer('FileHop');
-  out.setCreator('FileHop — processed in the browser');
+  out.setCreator('FileHop (processed in the browser)');
   onProgress(0.9, 'save');
   const bytes = await out.save();
   return {
@@ -94,13 +145,16 @@ async function merge(ctx: RunCtx): Promise<JobResult> {
     size: bytes.length,
     saving: 0,
     pages: out.getPageCount(),
-    note: `${files.length} files`
+    note: [{ key: 'note.files', vars: { n: files.length } }]
   };
 }
 
+/** The number of a page in a file name, with as many digits as the last page has, so the files sort in page order. */
+const pageNo = (n: number, total: number) => String(n).padStart(Math.max(2, String(total).length), '0');
+
 async function split(ctx: RunCtx): Promise<JobResult> {
   const { file, onProgress, signal } = ctx;
-  const src = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const src = await loadForEdit(file);
   const total = src.getPageCount();
   const entries: Record<string, Uint8Array> = {};
   const stem = baseName(file.name);
@@ -110,7 +164,8 @@ async function split(ctx: RunCtx): Promise<JobResult> {
     const [p] = await one.copyPages(src, [i]);
     one.addPage(p);
     one.setProducer('FileHop');
-    entries[`${stem}-p${String(i + 1).padStart(2, '0')}.pdf`] = await one.save();
+    dropHiddenPages(one);
+    entries[`${stem}-p${pageNo(i + 1, total)}.pdf`] = await one.save();
     onProgress(0.05 + 0.85 * ((i + 1) / total), 'split');
   }
   const zipped = zipSync(entries, { level: 6 });
@@ -119,14 +174,13 @@ async function split(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}-pages.zip`,
     size: zipped.length,
     saving: 0,
-    pages: total,
-    note: `${total} files`
+    pages: total
   };
 }
 
 async function rotate(ctx: RunCtx): Promise<JobResult> {
   const { file, onProgress } = ctx;
-  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const doc = await loadForEdit(file);
   for (const page of doc.getPages()) {
     page.setRotation(degrees((page.getRotation().angle + 90) % 360));
   }
@@ -143,12 +197,13 @@ async function rotate(ctx: RunCtx): Promise<JobResult> {
 
 async function extract(ctx: RunCtx, spec: string): Promise<JobResult> {
   const { file, onProgress } = ctx;
-  const src = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  const src = await loadForEdit(file);
   const idx = parsePages(spec, src.getPageCount());
   const out = await PDFDocument.create();
   const pages = await out.copyPages(src, idx);
   pages.forEach(p => out.addPage(p));
   out.setProducer('FileHop');
+  dropHiddenPages(out);
   onProgress(0.85, 'save');
   const bytes = await out.save();
   return {
@@ -160,22 +215,37 @@ async function extract(ctx: RunCtx, spec: string): Promise<JobResult> {
   };
 }
 
+/** A canvas for this page, at `scale` or as much smaller as this browser needs. */
+function pageCanvas(page: PDFPageProxy, scale: number) {
+  for (;;) {
+    const viewport = page.getViewport({ scale });
+    try {
+      return { viewport, canvas: makeCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height)) };
+    } catch (e) {
+      if (scale < 0.1) throw e;
+      scale /= 2;
+    }
+  }
+}
+
 async function rasterize(ctx: RunCtx, mime: string, ext: string): Promise<JobResult> {
-  const { file, onProgress, signal } = ctx;
-  const { doc, task } = await openDoc(file);
+  const { file, opts, onProgress, signal } = ctx;
+  const { doc, task } = await openDoc(file, opts.password as string | undefined);
   const total = doc.numPages;
   const entries: Record<string, Uint8Array> = {};
   const stem = baseName(file.name);
-  // A 2x scale keeps text crisp on retina without blowing memory on long documents.
+  // A 2x scale keeps text crisp on retina without blowing memory on long documents. A page as large as a
+  // poster may not fit on a canvas at that size, and is then drawn smaller.
   const scale = 2;
+  let smallest = scale;
 
   for (let n = 1; n <= total; n++) {
     throwIfAborted(signal);
     const page = await doc.getPage(n);
-    const viewport = page.getViewport({ scale });
     // pdf.js wants a real canvas element; in a worker we use OffscreenCanvas
     // where pdf.js supports it, else a detached <canvas> from the page.
-    const canvas = makeCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    const { viewport, canvas } = pageCanvas(page, scale);
+    smallest = Math.min(smallest, viewport.scale);
     const c2d = context2d(canvas);
     c2d.fillStyle = '#ffffff';
     c2d.fillRect(0, 0, canvas.width, canvas.height);
@@ -186,7 +256,7 @@ async function rasterize(ctx: RunCtx, mime: string, ext: string): Promise<JobRes
     }).promise;
     page.cleanup();
     const blob = await encodeCanvas(canvas, mime, 92);
-    entries[`${stem}-p${String(n).padStart(2, '0')}.${ext}`] = new Uint8Array(await blob.arrayBuffer());
+    entries[`${stem}-p${pageNo(n, total)}.${ext}`] = new Uint8Array(await blob.arrayBuffer());
     onProgress(0.05 + 0.9 * (n / total), 'render');
   }
   await task.destroy();
@@ -197,13 +267,13 @@ async function rasterize(ctx: RunCtx, mime: string, ext: string): Promise<JobRes
     size: zipped.length,
     saving: 0,
     pages: total,
-    note: `${total} pages at ${scale}×`
+    note: [`${smallest}×`]
   };
 }
 
 async function meta(ctx: RunCtx): Promise<JobResult> {
-  const { file, onProgress } = ctx;
-  const { doc, task } = await openDoc(file);
+  const { file, opts, onProgress } = ctx;
+  const { doc, task } = await openDoc(file, opts.password as string | undefined);
   const info = await doc.getMetadata().catch(() => null);
   const pages: { page: number; width: number; height: number; chars: number }[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -222,7 +292,7 @@ async function meta(ctx: RunCtx): Promise<JobResult> {
   const out = {
     file: file.name,
     pages: doc.numPages,
-    encrypted: false,
+    encrypted: !!md?.EncryptFilterName,
     metadata: md ?? {},
     pageSizes: pages.map(p => ({ page: p.page, width: p.width, height: p.height }))
   };
@@ -233,6 +303,6 @@ async function meta(ctx: RunCtx): Promise<JobResult> {
     name: `${baseName(file.name)}-info.json`,
     size: json.length,
     saving: 0,
-    note: `${out.pages} pages`
+    pages: out.pages
   };
 }

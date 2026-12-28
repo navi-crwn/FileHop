@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.S.Title}} — FileHop</title>
+<title>{{.S.Title}} · FileHop</title>
 <meta name="description" content="{{.S.Desc}}">
 <meta name="theme-color" content="#08090c" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
 <meta name="referrer" content="no-referrer">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="FileHop">
-<meta property="og:title" content="{{.S.Title}} — FileHop">
+<meta property="og:title" content="{{.S.Title}} · FileHop">
 <meta property="og:description" content="{{.S.Desc}}">
-<link rel="canonical" href="{{.Canonical}}">
+{{if .Origin}}<link rel="canonical" href="{{.Canonical}}">
 {{range .Hreflang}}<link rel="alternate" hreflang="{{.Code}}" href="{{.URL}}">
 {{end}}<meta property="og:url" content="{{.Canonical}}">
-<meta property="og:image" content="https://file.hel.ink/og-image.png">
+<meta property="og:image" content="{{.Origin}}/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
+{{end}}<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/mark.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">

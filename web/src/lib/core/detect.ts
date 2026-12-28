@@ -22,12 +22,12 @@ const SIGS: Sig[] = [
   { mime: 'image/webp', ext: 'webp', category: 'image', label: 'WebP', head: '52494646????????57454250565038' },
   { mime: 'image/tiff', ext: 'tiff', category: 'image', label: 'TIFF', head: '49492a00' },
   { mime: 'image/tiff', ext: 'tiff', category: 'image', label: 'TIFF', head: '4d4d002a' },
+  // the form for files over 4 GB, which nothing here can read: it is named, and offered what works for any file
+  { mime: 'image/tiff', ext: 'tiff', category: 'unknown', label: 'BigTIFF', head: '49492b000800' },
+  { mime: 'image/tiff', ext: 'tiff', category: 'unknown', label: 'BigTIFF', head: '4d4d002b0008' },
   { mime: 'image/x-icon', ext: 'ico', category: 'image', label: 'ICO', head: '00000100' },
   { mime: 'image/jxl', ext: 'jxl', category: 'image', label: 'JPEG XL', head: '0000000c4a584c200d0a870a' },
   { mime: 'image/jxl', ext: 'jxl', category: 'image', label: 'JPEG XL', head: 'ff0a' },
-  { mime: 'image/avif', ext: 'avif', category: 'image', label: 'AVIF', head: '????????6674797061766966', off: 0 },
-  { mime: 'image/heic', ext: 'heic', category: 'image', label: 'HEIC', head: '????????6674797068656963' },
-  { mime: 'image/heic', ext: 'heic', category: 'image', label: 'HEIC', head: '????????667479706d696631' },
   { mime: 'application/pdf', ext: 'pdf', category: 'pdf', label: 'PDF', head: '255044462d' },
   { mime: 'application/zip', ext: 'zip', category: 'archive', label: 'ZIP', head: '504b0304' },
   { mime: 'application/zip', ext: 'zip', category: 'archive', label: 'ZIP (empty)', head: '504b0506' },
@@ -46,6 +46,10 @@ const SIGS: Sig[] = [
   { mime: 'font/ttf', ext: 'ttf', category: 'font', label: 'TTF', head: '00010000' },
   { mime: 'font/otf', ext: 'otf', category: 'font', label: 'OTF', head: '4f54544f' }
 ];
+
+/** Signatures that are plain letters: a table that starts with "BMI,", "ID3" or "OTTO" starts the same way.
+    Every real file of these kinds has a zero byte in its first header fields; a text has none. */
+const LETTERS_ONLY = new Set(['bmp', 'mp3', 'ogg', 'flac', 'woff', 'woff2', 'otf']);
 
 const NAME_MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
@@ -109,6 +113,32 @@ function matchHead(head: string, hexed: string): boolean {
   return true;
 }
 
+/** AVIF and HEIC share one container with MP4. The brands at its start say which it is: `heix` is HEIC with 10 bits a
+    colour, `mif1` is any still picture, and then the brands after it tell. */
+function detectBrand(b: Uint8Array, ext: string): Detection | null {
+  const word = (p: number) => String.fromCharCode(...b.subarray(p, p + 4));
+  if (word(4) !== 'ftyp') return null;
+  const size = new DataView(b.buffer, b.byteOffset).getUint32(0);
+  const brands = [word(8)];
+  for (let p = 16; p + 4 <= Math.min(size, b.length); p += 4) brands.push(word(p));
+  const still = brands[0] === 'mif1' || brands[0] === 'msf1';
+  const is = (names: string[]) => (still ? brands : brands.slice(0, 1)).some(x => names.includes(x));
+  if (is(['avif', 'avis'])) return det('image/avif', 'avif', 'image', 'AVIF', ext === 'avif');
+  if (still || is(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'])) return det('image/heic', 'heic', 'image', 'HEIC', ext === 'heic' || ext === 'heif');
+  return null;
+}
+
+/** An SVG may open with a declaration, comments and a DOCTYPE before its first tag. */
+function looksLikeSvg(head: string, ext: string): boolean {
+  let s = head.trimStart();
+  for (let before = ''; before !== s;) {
+    before = s;
+    s = s.replace(/^(<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(\[[\s\S]*?\]\s*)?>)\s*/i, '');
+  }
+  // still inside one of them where the part that was read ends: the name decides
+  return /^<(\w+:)?svg[\s>]/i.test(s) || (ext === 'svg' && /^<[?!]/.test(s));
+}
+
 /** tar has "ustar" at 257; pick it up separately so the table stays readable */
 function isTar(b: Uint8Array): boolean {
   if (b.length < 265) return false;
@@ -118,32 +148,24 @@ function isTar(b: Uint8Array): boolean {
 
 const TEXT_EXT = new Set(['csv', 'tsv', 'txt', 'json', 'yaml', 'yml', 'md', 'markdown', 'html', 'htm', 'xml', 'svg', 'log', 'srt', 'vtt', 'js', 'ts', 'css']);
 
+/** how much of a file is read to tell what it is */
+const HEAD = 4096;
+
 function decodeHead(b: Uint8Array): string {
-  return new TextDecoder('utf-8', { fatal: false }).decode(b.subarray(0, Math.min(b.length, 4096)));
+  // UTF-16 with its byte order mark (Excel, Notepad) reads as text too
+  const utf16 = (b[0] === 0xff && b[1] === 0xfe) ? 'utf-16le' : (b[0] === 0xfe && b[1] === 0xff) ? 'utf-16be' : '';
+  return new TextDecoder(utf16 || 'utf-8', { fatal: false }).decode(b.subarray(0, HEAD));
 }
 
 /** Heuristics for text formats: the name decides, the content confirms. */
-function detectText(b: Uint8Array, name: string): Detection | null {
+function detectText(b: Uint8Array, name: string, whole: boolean): Detection | null {
   const ext = extOfName(name);
   const head = decodeHead(b);
-  if (head.trimStart().startsWith('<?xml') && /<svg[\s>]/i.test(head)) {
-    return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
-  }
-  if (/^\s*<svg[\s>]/i.test(head)) return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
+  if (looksLikeSvg(head, ext)) return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
 
-  const trimmed = head.trimStart();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      JSON.parse(decodeHead(b).length < 4096 ? decodeHead(b) : head);
-      return det('application/json', 'json', 'data', 'JSON', ext === 'json');
-    } catch {
-      /* not JSON, keep going */
-    }
-  }
-  // YAML: the name says so, or the first non-blank lines look like "key: value"
-  if (ext === 'yaml' || ext === 'yml' || looksLikeYaml(head)) {
-    return det('text/yaml', 'yaml', 'data', 'YAML', ext === 'yaml' || ext === 'yml');
-  }
+  // a .json is JSON whatever its size; one that is broken then says "not valid JSON" instead of passing for text
+  if (ext === 'json' || startsAsJson(head, whole)) return det('application/json', 'json', 'data', 'JSON', ext === 'json');
+  if (ext === 'yaml' || ext === 'yml') return det('text/yaml', 'yaml', 'data', 'YAML', true);
   if (ext === 'csv' || ext === 'tsv') {
     const isTsv = ext === 'tsv';
     return det(isTsv ? 'text/tab-separated-values' : 'text/csv', ext, 'data',
@@ -153,6 +175,9 @@ function detectText(b: Uint8Array, name: string): Detection | null {
   if (ext === 'html' || ext === 'htm') return det('text/html', 'html', 'text', 'HTML', true);
   if (ext === 'srt' || ext === 'vtt') return det('text/plain', ext, 'text', ext.toUpperCase(), true);
   if (TEXT_EXT.has(ext)) return det('text/plain', ext, 'text', 'Text', true);
+  // Only now, with no name that says what it is: a Markdown, HTML, CSV or text file with one line like
+  // "Note:" near the top is still what its name says.
+  if (looksLikeYaml(head)) return det('text/yaml', 'yaml', 'data', 'YAML', false);
   if (ext) return null;
   // no extension: sniff for a CSV-ish or prose-ish body
   if (/^[^\n]*,[^\n]*\n/.test(head)) return det('text/csv', 'csv', 'data', 'CSV', true);
@@ -160,6 +185,28 @@ function detectText(b: Uint8Array, name: string): Detection | null {
     return det('text/plain', 'txt', 'text', 'Text', true);
   }
   return null;
+}
+
+/** Is this JSON, or the first part of it? The head is 4 KB; a longer file is cut in the middle of a value, so
+    JSON.parse cannot answer for it. The cut text is read token by token instead: one array or object, still
+    open at the end, with nothing in it that JSON does not have. */
+export function startsAsJson(head: string, whole: boolean): boolean {
+  const text = head.trimStart();
+  if (!/^(\{\s*("|\}|$)|\[)/.test(text)) return false;
+  if (whole) {
+    try { JSON.parse(text); return true; } catch { return false; }
+  }
+  const token = /\s+|[[\]{}:,]|"(?:[^"\\\x00-\x1f]|\\.)*"|-?\d[\d.eE+-]*|true|false|null/gy;
+  let depth = 0;
+  let at = 0;
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    at = token.lastIndex;
+    if (m[0] === '{' || m[0] === '[') depth++;
+    // closed before the 4 KB were over: more than one value, such as a log with one object per line
+    else if ((m[0] === '}' || m[0] === ']') && --depth === 0) return false;
+  }
+  // what is left is the token the cut went through: a string without its end, or a piece of true/false/null
+  return /^(-?|tr?u?|fa?l?s?|nu?l?|"[^\x00-\x1f]*)$/.test(text.slice(at));
 }
 
 function looksLikeYaml(head: string): boolean {
@@ -207,18 +254,28 @@ function looksLikeXlsx(b: Uint8Array): boolean {
 }
 
 export async function detectFile(file: File): Promise<Detection> {
-  const slice = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  const hexed = hex(slice, 4096);
+  const slice = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
+  const hexed = hex(slice, HEAD);
   const nameExt = extOfName(file.name);
 
   const raw = detectRaw(slice, hexed, nameExt);
   if (raw) return raw;
 
+  // A workbook with a password is not a ZIP but an encrypted container. It stays a workbook, so the card can
+  // say that it is protected; as an unknown file it got checksums and no explanation.
+  if (XLSX_EXT.has(nameExt) && hexed.startsWith('d0cf11e0a1b11ae1')) {
+    return { mime: XLSX_MIME, ext: 'xlsx', category: 'data', label: 'Excel', mismatch: false, confidence: 'high' };
+  }
+
+  const picture = detectBrand(slice, nameExt);
+  if (picture) return picture;
+
   for (const sig of SIGS) {
     if (!sig.head) continue;
     const off = sig.off ?? 0;
-    const view = off === 0 ? hexed : hex(slice.subarray(off), 4096);
+    const view = off === 0 ? hexed : hex(slice.subarray(off), HEAD);
     if (matchHead(sig.head, view)) {
+      if (LETTERS_ONLY.has(sig.ext) && slice[0] < 0x80 && !slice.subarray(0, 32).includes(0)) continue;
       // An Excel workbook is a ZIP: by its name, or by the workbook parts named in its first entries
       if (sig.ext === 'zip' && (XLSX_EXT.has(nameExt) || looksLikeXlsx(slice))) {
         return {
@@ -229,6 +286,7 @@ export async function detectFile(file: File): Promise<Detection> {
       const nameExtNormalized = nameExt === 'jpeg' ? 'jpg' : nameExt === 'tif' ? 'tiff' : nameExt;
       const ok = nameExtNormalized === sig.ext || (sig.ext === 'jpg' && nameExt === 'jpeg') ||
         (sig.ext === 'zip' && (nameExt === 'zip' || nameExt === '' || OFFICE_EXT.has(nameExt))) ||
+        (sig.ext === 'gz' && nameExt === 'tgz') ||
         (sig.ext === 'jpg' && (nameExt === 'jfif' || nameExt === 'jpe'));
       return {
         mime: sig.mime, ext: sig.ext, category: sig.category, label: sig.label,
@@ -240,7 +298,7 @@ export async function detectFile(file: File): Promise<Detection> {
     return { mime: 'application/x-tar', ext: 'tar', category: 'archive', label: 'TAR', mismatch: nameExt !== 'tar', confidence: 'high' };
   }
 
-  const text = detectText(slice, file.name);
+  const text = detectText(slice, file.name, file.size <= HEAD);
   if (text) {
     // text bodies are a guess: the name may disagree without being "wrong"
     return { ...text, mismatch: false, confidence: 'low' };

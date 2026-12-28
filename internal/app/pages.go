@@ -83,6 +83,7 @@ var firstViewIcons = map[string]string{
 	"net":     "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a13 13 0 0 1 0 18 13 13 0 0 1 0-18z",
 	"shield":  "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
 	"menu":    "M4 7h16M4 12h16M4 17h16",
+	"alert":   "M12 8v5m0 3h.01M10.3 4.3 2.6 18a1.8 1.8 0 0 0 1.6 2.7h15.6a1.8 1.8 0 0 0 1.6-2.7L13.7 4.3a1.9 1.9 0 0 0-3.4 0z",
 }
 
 func firstViewIcon(name string, size int) template.HTML {
@@ -144,22 +145,25 @@ const (
 // for a bare request and "?"+route for an explicit one.
 const unindexedKey = "!"
 
-// buildPages is the shell as each public route is served, per language (lang -> key -> page). The
-// site's address is the one index.html already states; without it the shell is served as it is.
-func buildPages(index []byte, hub, version string) map[string]map[string][]byte {
-	m := pageOriginRe.FindSubmatch(index)
-	if m == nil {
+// missingMark tells the app that the address is no page: it says so above its home page (App.svelte), as the first view does.
+const missingMark = `<meta name="filehop-missing" content="1">`
+
+// buildPages is the shell as each public route is served, per language (lang -> key -> page), with
+// the address of this installation (origin.go). An index.html that states no address is served as it is.
+func buildPages(index []byte, origin, hub, version string) map[string]map[string][]byte {
+	if !pageOriginRe.Match(index) {
 		return nil
 	}
+	index = siteIndex(index, origin)
 	out := map[string]map[string][]byte{}
 	for _, lang := range changeLocales {
 		dict := appStrings(lang)
 		out[lang] = map[string][]byte{}
 		for _, p := range publicPages {
-			out[lang][p.Path] = renderPage(index, string(m[1]), p, lang, dict, modeBare, hub, version)
-			out[lang]["?"+p.Path] = renderPage(index, string(m[1]), p, lang, dict, modeExplicit, hub, version)
+			out[lang][p.Path] = renderPage(index, origin, p, lang, dict, modeBare, hub, version)
+			out[lang]["?"+p.Path] = renderPage(index, origin, p, lang, dict, modeExplicit, hub, version)
 		}
-		out[lang][unindexedKey] = renderPage(index, string(m[1]), publicPages[0], lang, dict, modeUnindexed, hub, version)
+		out[lang][unindexedKey] = renderPage(index, origin, publicPages[0], lang, dict, modeUnindexed, hub, version)
 	}
 	return out
 }
@@ -176,8 +180,12 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	if mode == modeUnindexed {
 		screen = "other"
 	}
+	title := p.Title
+	if mode == modeUnindexed {
+		title = "missing.title"
+	}
 	b := pageLangRe.ReplaceAllLiteral(index, []byte(`<html lang="`+lang+`">`))
-	if t := text(p.Title); t != "" {
+	if t := text(title); t != "" {
 		b = pageTitleRe.ReplaceAllLiteral(b, []byte("<title>"+t+"</title>"))
 		b = pageOGTitleRe.ReplaceAllLiteral(b, []byte(`<meta property="og:title" content="`+t+`">`))
 		b = pageOGAltRe.ReplaceAllLiteral(b, []byte(`<meta property="og:image:alt" content="`+t+`">`))
@@ -193,8 +201,8 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	}
 
 	links := `<link rel="canonical" href="` + canon + `">`
-	if mode == modeUnindexed {
-		links = "" // not a page: no canonical, no alternates (it answers 404)
+	if mode == modeUnindexed || origin == "" {
+		links = "" // not a page (it answers 404), or no public address: no canonical, no alternates
 	} else {
 		links += hreflangHTML(origin, p.Path)
 	}
@@ -204,11 +212,14 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	} else {
 		head = links + "\n" + head
 	}
-	if p.App && mode != modeUnindexed {
+	if p.App && mode != modeUnindexed && origin != "" {
 		head += "\n" + appData(b, origin)
 	}
+	if mode == modeUnindexed {
+		head += "\n" + missingMark
+	}
 	b = bytes.Replace(b, []byte("</head>"), []byte(head+"\n</head>"), 1)
-	return bytes.Replace(b, []byte(pageMount), []byte(`<div id="root">`+firstView(p.View, lang, dict, langQuery(lang, mode == modeExplicit), hub, feedbackURL(hub, screen, version))+`</div>`), 1)
+	return bytes.Replace(b, []byte(pageMount), []byte(`<div id="root">`+firstView(p.View, lang, dict, langQuery(lang, mode == modeExplicit), hub, feedbackURL(hub, screen, version), mode == modeUnindexed)+`</div>`), 1)
 }
 
 // firstViewData is what firstview.html.tmpl reads.
@@ -219,11 +230,12 @@ type firstViewData struct {
 	Hub      string // the hub address, "" without one: the Privacy sentence and its link
 	NotePre  string // the Privacy sentence around its link (privacy.feedback)
 	NotePost string
+	Missing  bool // the address is no page: say so above the home page (answered with 404)
 }
 
 // firstView renders one view of firstview.html.tmpl in one language.
 // q is the query an internal link carries ("?lang=de" on a per-language address, else nothing).
-func firstView(view, lang string, dict map[string]string, q, hub, feedback string) string {
+func firstView(view, lang string, dict map[string]string, q, hub, feedback string, missing bool) string {
 	t := func(k string) string { return dict[k] }
 	partPre, partPost, _ := strings.Cut(t("footer.part_of"), "{name}")
 	hintPre, hintPost, _ := strings.Cut(t("drop.hint"), "{kbd}")
@@ -246,7 +258,7 @@ func firstView(view, lang string, dict map[string]string, q, hub, feedback strin
 		"family": func(size int) template.HTML { return template.HTML(familySlot(size)) },
 	})
 	var s strings.Builder
-	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), feedback, hub, notePre, notePost})
+	err := tm.ExecuteTemplate(&s, view, firstViewData{strings.ToUpper(strings.SplitN(lang, "-", 2)[0]), heroBreakRe.MatchString(t("hero.h1_pre")), feedback, hub, notePre, notePost, missing})
 	if err != nil {
 		panic(err) // the template is part of the binary: a broken one fails the tests, never a request
 	}

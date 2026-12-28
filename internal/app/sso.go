@@ -3,8 +3,10 @@ package app
 import (
 	"crypto/hmac"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +137,8 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		a.authFail(w, r, "suspended")
 		return
 	}
-	u, err := a.db.UpsertUser(t.Sub, clip(t.Email, 254), clip(t.Name, 80))
+	// A fresh ticket is the hub's latest word, so it also lifts a suspension whose "active" event got lost.
+	u, err := a.db.SignIn(t.Sub, clipRunes(t.Email, 254), clipRunes(t.Name, 80), t.Status, t.Iat)
 	if err != nil {
 		log.Printf("sso: %v", err)
 		a.authFail(w, r, "failed")
@@ -295,6 +298,10 @@ func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
 // apiLogout ends only this app's session (the hub's chained logout is the
 // normal way out; this is for a stale cookie or a hub that is down).
 func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
+	if !a.within(w, "lo"+a.limitKey(r), logoutPerMin, time.Minute) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		return
+	}
 	a.endSession(w, r)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -308,18 +315,47 @@ func (a *App) endSession(w http.ResponseWriter, r *http.Request) {
 }
 
 // ssoLogout is this app's step in the hub's chained logout: end the session
-// here, then go on to ?next=, but only to an https address on the hub's own
-// domain (hub.hel.ink -> hel.ink and its subdomains), or to http on localhost
-// when the hub itself runs there (local testing).
+// here, then go on to ?next=, but only when it is one of the family (mayFollow).
 func (a *App) ssoLogout(w http.ResponseWriter, r *http.Request) {
 	a.endSession(w, r)
 	next := "/"
-	if n := r.URL.Query().Get("next"); familyURL(n, a.cfg.SSOURL) {
+	if n := r.URL.Query().Get("next"); a.mayFollow(n) {
 		next = n
 	}
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
+// mayFollow reports whether next is a page of the hub, of an app the hub lists or of FileHop itself. The hub's
+// home may be one step above it (hub.hel.ink and hel.ink). Anybody can write this address, so sharing a domain
+// is not enough: under example.co.uk the last two labels belong to everybody.
+func (a *App) mayFollow(next string) bool {
+	o := origin(next)
+	if o == "" || !a.cfg.SSOEnabled() {
+		return false
+	}
+	hub := origin(a.cfg.SSOURL)
+	if o == hub || o == origin(a.cfg.BaseURL) {
+		return true
+	}
+	scheme, host, _ := strings.Cut(hub, "://")
+	if _, above, _ := strings.Cut(host, "."); strings.Contains(above, ".") && net.ParseIP(strings.Split(host, ":")[0]) == nil && o == scheme+"://"+above {
+		return true
+	}
+	return slices.ContainsFunc(a.hubAppsNow(), func(h hubApp) bool { return origin(h.URL) == o })
+}
+
+// origin is scheme://host:port of a web address, without the port when it is the usual one; "" for anything else.
+func origin(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	usual := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), usual)
+}
+
+// familyURL reports whether u is on the domain of the hub sso. Only for links the hub itself hands out
+// (announcements); an address that a visitor can write goes through mayFollow.
 func familyURL(u, sso string) bool {
 	if u == "" || sso == "" {
 		return false
@@ -342,14 +378,6 @@ func familyURL(u, sso string) bool {
 	}
 	host := t.Hostname()
 	return host == base || strings.HasSuffix(host, "."+base)
-}
-
-func clip(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 // authFail sends the visitor back to the app with a short code; the app shows
