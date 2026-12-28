@@ -70,8 +70,9 @@ function fakeCanvas({ limit = Infinity, w = 220, h = 320 } = {}) {
     constructor(cw, ch) { this.width = cw; this.height = ch; }
     getContext() {
       const over = this.width * this.height > limit;
-      return { fillRect() {}, clearRect() {}, drawImage() {}, getImageData: () => ({ data: [0, 0, 0, over ? 0 : 255] }) };
+      return { fillRect() {}, clearRect() {}, drawImage() {}, transform() {}, getImageData: () => ({ data: [0, 0, 0, over ? 0 : 255] }) };
     }
+    transferToImageBitmap() { return { width: this.width, height: this.height, close() {} }; }
     async convertToBlob({ type }) {
       return type === 'image/jpeg' ? new Blob([fixture('fixtures-sample.jpg')], { type }) : new Blob([PNG], { type: 'image/png' });
     }
@@ -454,6 +455,40 @@ test('a UTF-16 text file is read as text', async () => {
   const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# Grüße\n', 'utf16le')]);
   assert.match((await convert(utf16, 'a.md', 'text:html')).text, /<h1>Grüße<\/h1>/);
   assert.equal((await convert(utf16, 'a.md', 'text:txt')).text, '# Grüße\n');
+});
+
+test('CSV: rows of empty cells stay, a line "sep=;" is no row, and lines with nothing in them do not count', async () => {
+  const tsv = async (csv, name = 'a.csv') => (await convert(csv, name, 'data:tsv')).text;
+  assert.equal(await tsv('a,b\n1,2\n,\n3,4\n'), 'a\tb\n1\t2\n\t\n3\t4\n');
+  assert.equal(await tsv('a,b\n1,2\n\n3,4\n\n\n'), 'a\tb\n1\t2\n3\t4\n', 'an empty line between rows of two cells is no row');
+  assert.equal(await tsv('name\nAna\n\nBudi\n'), 'name\nAna\n\nBudi\n', 'in one column it is an empty cell');
+  assert.equal(await tsv(',,\n\nName,Age,\nAna,3,\n'), 'Name\tAge\tcolumn_3\nAna\t3\t\n', 'the names come first');
+  for (const first of ['sep=;', '"sep=;"', 'SEP=;', 'sep=;;;']) {
+    assert.deepEqual(JSON.parse((await convert(`${first}\r\nName;Note\r\nAna;1,5\r\n`, 'a.csv', 'data:json')).text), [{ Name: 'Ana', Note: '1,5' }], first);
+  }
+  assert.equal(await tsv('sep=a day\nx\n'), 'sep=a day\nx\n', 'a column may be called that');
+  for (const none of ['', '\n\n', ',,\n,,\n']) await assert.rejects(tsv(none), /csv_parse/);
+});
+
+test('pages in a ZIP have as many digits as the last page needs, so they sort in order', async () => {
+  const many = async (n) => { const d = await PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([50, 50]); return Object.keys(unzipSync((await convert(await d.save(), 'doc.pdf', 'pdf:split')).bytes)); };
+  const names = await many(101);
+  assert.deepEqual([names[0], names[100]], ['doc-p001.pdf', 'doc-p101.pdf']);
+  assert.deepEqual([...names].sort(), names);
+  assert.equal((await many(3))[0], 'doc-p01.pdf');
+});
+
+test('a WebP with a note about the way up is turned like a JPEG', async () => {
+  const drawn = fakeCanvas({ w: 30, h: 20 });
+  const exif = Buffer.concat([Buffer.from('II*\0\x08\0\0\0\x01\0', 'latin1'), Buffer.from([0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0])]);
+  const chunk = (id, b) => { const l = Buffer.alloc(4); l.writeUInt32LE(b.length); return Buffer.concat([Buffer.from(id), l, b, Buffer.alloc(b.length % 2)]); };
+  const webp = (...parts) => { const b = Buffer.concat([Buffer.from('WEBP'), ...parts]); const l = Buffer.alloc(4); l.writeUInt32LE(b.length); return Buffer.concat([Buffer.from('RIFF'), l, b]); };
+  for (const e of [exif, Buffer.concat([Buffer.from('Exif\0\0'), exif])]) {
+    const { res } = await convert(webp(chunk('VP8X', Buffer.alloc(10)), chunk('VP8 ', Buffer.alloc(7)), chunk('EXIF', e)), 'a.webp', 'image:png');
+    assert.equal(res.note[0], '20×30');
+  }
+  assert.deepEqual(drawn[0], { imageOrientation: 'none' }, 'and not twice where a browser does it itself');
+  assert.equal((await convert(webp(chunk('VP8 ', Buffer.alloc(8))), 'a.webp', 'image:png')).res.note[0], '30×20');
 });
 
 test('a text in an older encoding keeps its letters, and the card says how it was read', async () => {

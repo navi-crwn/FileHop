@@ -58,7 +58,8 @@ export async function runText(ctx: RunCtx): Promise<JobResult> {
   let mime: string;
 
   if (action === 'text:html') {
-    out = isHtml ? wrapHtml(raw, stem) : isMd ? mdToHtml(raw, stem) : wrapHtml(`<pre>${escapeHtml(raw)}</pre>`, stem);
+    if (isHtml) throw new Error('unsupported_target:html'); // it is HTML already, and not offered
+    out = isMd ? mdToHtml(raw, stem) : wrapHtml(`<pre>${escapeHtml(raw)}</pre>`, stem);
     ext = 'html'; mime = 'text/html';
   } else if (action === 'text:md') {
     if (isMd) throw new Error('already_markdown');

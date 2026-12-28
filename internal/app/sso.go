@@ -138,7 +138,7 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A fresh ticket is the hub's latest word, so it also lifts a suspension whose "active" event got lost.
-	u, err := a.db.SignIn(t.Sub, clip(t.Email, 254), clip(t.Name, 80), t.Status, t.Iat)
+	u, err := a.db.SignIn(t.Sub, clipRunes(t.Email, 254), clipRunes(t.Name, 80), t.Status, t.Iat)
 	if err != nil {
 		log.Printf("sso: %v", err)
 		a.authFail(w, r, "failed")
@@ -378,14 +378,6 @@ func familyURL(u, sso string) bool {
 	}
 	host := t.Hostname()
 	return host == base || strings.HasSuffix(host, "."+base)
-}
-
-func clip(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) > n {
-		return s[:n]
-	}
-	return s
 }
 
 // authFail sends the visitor back to the app with a short code; the app shows

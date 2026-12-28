@@ -171,7 +171,7 @@ func (a *App) hopUserAction(w http.ResponseWriter, r *http.Request, body []byte)
 		hopServerErr(w, "action revoke_sessions", err)
 		return
 	}
-	log.Printf("hop action revoke_sessions sub=%s sessions=%d reason=%q", sub, n, clip(req.Reason, 120))
+	log.Printf("hop action revoke_sessions sub=%s sessions=%d reason=%q", sub, n, clipRunes(req.Reason, 120))
 	hopOK(w, map[string]any{"revoked": true, "sessions": n})
 }
 
@@ -254,7 +254,7 @@ func applyEvent(tx db.EventTx, e hopEventBody) (map[string]any, error) {
 		if name == "" {
 			name = p.Name
 		}
-		return map[string]any{"sub": sub, "updated": true}, tx.UpdateProfile(sub, clip(p.Email, 254), clip(name, 80), at)
+		return map[string]any{"sub": sub, "updated": true}, tx.UpdateProfile(sub, clipRunes(p.Email, 254), clipRunes(name, 80), at)
 	case "account.status":
 		status := db.StatusActive
 		if p.Status != "" && p.Status != db.StatusActive {

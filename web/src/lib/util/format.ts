@@ -37,7 +37,17 @@ export function safeFileName(name: string): string {
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-')
     .replace(/\s+/g, ' ')
     .trim();
-  return clean.slice(0, 180) || 'file';
+  const ext = /\.[^. ]{1,10}$/.exec(clean)?.[0] ?? '';
+  return clean.length > 180 ? clean.slice(0, 180 - ext.length) + ext : clean || 'file';
+}
+
+/** A name that is not in `used` yet, and adds it: a.json, a-1.json, a-2.json. Capitals make no difference on Windows and macOS. */
+export function freeName(name: string, used: Set<string>): string {
+  const dot = name.lastIndexOf('.') > 0 ? name.lastIndexOf('.') : name.length;
+  let free = name;
+  for (let i = 1; used.has(free.toLowerCase()); i++) free = `${name.slice(0, dot)}-${i}${name.slice(dot)}`;
+  used.add(free.toLowerCase());
+  return free;
 }
 
 export function download(blob: Blob, name: string): void {

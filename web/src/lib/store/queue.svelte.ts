@@ -294,12 +294,6 @@ export class Queue {
     }
   }
 
-  cancelAll(): void {
-    for (const j of this.jobs) {
-      if (j.status === 'queued' || j.status === 'running') this.cancel(j);
-    }
-  }
-
   async runOne(job: Job): Promise<void> {
     if (job.status === 'running' || !hasTarget(job)) return;
     // One merge per group, ever: a card that is not the carrier has no merge of

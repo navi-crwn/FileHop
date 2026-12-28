@@ -1590,3 +1590,21 @@ test('the Docker image gets every file the server embeds, and a data folder it m
   assert.match(install, /RUN_AS="\$\(stat -c '%u:%g' "\$OWN"/);
   assert.match(install, /^ {4}user: "\$RUN_AS"$/m);
 });
+
+test('two results with one name get a number each in the ZIP, and a long name keeps its ending', async () => {
+  writeFileSync(join(dir, 'i18n-none.mjs'), 'export const i18n = { t: (k) => k, locale: "en" };');
+  writeFileSync(join(dir, 'format.mjs'), transpileFrom(new URL('../web/src/lib/util/format.ts', import.meta.url), { '../i18n/index.svelte': './i18n-none.mjs' }));
+  const f = await import('file://' + join(dir, 'format.mjs').replace(/\\/g, '/'));
+  const used = new Set();
+  assert.deepEqual(['same.json', 'same.json', 'same.json', 'SAME.json', 'same-1.json', 'none', 'none', '.env', '.env'].map(n => f.freeName(n, used)),
+    ['same.json', 'same-1.json', 'same-2.json', 'SAME-3.json', 'same-1-1.json', 'none', 'none-1', '.env', '.env-1']);
+  assert.equal(f.safeFileName('a/b:c.pdf'), 'a-b-c.pdf');
+  const long = f.safeFileName('x'.repeat(300) + '.jpeg');
+  assert.ok(long.length === 180 && long.endsWith('x.jpeg'));
+});
+
+test('an HTML page is not offered as HTML, and too many pixels for JPEG XL says how many', () => {
+  for (const ext of ['html', 'htm']) assert.deepEqual(actions.targetsFor('text', ext), ['text:md', 'text:txt']);
+  assert.deepEqual(errors.errorInfo('jxl_too_many_pixels:24 megapixels: out of memory', 'image'), { key: 'err.jxl_too_many_pixels', detail: '', vars: { n: '24' } });
+  assert.ok(errors.spoilsWorker('jxl_too_many_pixels:21 megapixels: out of memory') && !errors.spoilsWorker('jxl_too_many_pixels:24 megapixels'), 'only an encoder that was stopped is thrown away');
+});

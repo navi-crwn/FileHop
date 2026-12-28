@@ -149,6 +149,9 @@ async function merge(ctx: RunCtx): Promise<JobResult> {
   };
 }
 
+/** The number of a page in a file name, with as many digits as the last page has, so the files sort in page order. */
+const pageNo = (n: number, total: number) => String(n).padStart(Math.max(2, String(total).length), '0');
+
 async function split(ctx: RunCtx): Promise<JobResult> {
   const { file, onProgress, signal } = ctx;
   const src = await loadForEdit(file);
@@ -162,7 +165,7 @@ async function split(ctx: RunCtx): Promise<JobResult> {
     one.addPage(p);
     one.setProducer('FileHop');
     dropHiddenPages(one);
-    entries[`${stem}-p${String(i + 1).padStart(2, '0')}.pdf`] = await one.save();
+    entries[`${stem}-p${pageNo(i + 1, total)}.pdf`] = await one.save();
     onProgress(0.05 + 0.85 * ((i + 1) / total), 'split');
   }
   const zipped = zipSync(entries, { level: 6 });
@@ -253,7 +256,7 @@ async function rasterize(ctx: RunCtx, mime: string, ext: string): Promise<JobRes
     }).promise;
     page.cleanup();
     const blob = await encodeCanvas(canvas, mime, 92);
-    entries[`${stem}-p${String(n).padStart(2, '0')}.${ext}`] = new Uint8Array(await blob.arrayBuffer());
+    entries[`${stem}-p${pageNo(n, total)}.${ext}`] = new Uint8Array(await blob.arrayBuffer());
     onProgress(0.05 + 0.9 * (n / total), 'render');
   }
   await task.destroy();

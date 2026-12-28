@@ -5,7 +5,7 @@ import { throwIfAborted, type RunCtx } from '../run';
 import { decodeSvg, makeCanvas, context2d, encodeCanvas } from '../canvas';
 import { decodeHeic, decodeJxl, decodeTiff, encodeJxl, encodeGif, type Pixels } from '../engines';
 import { picturesIn, tiffPages } from '../frames';
-import { findEmbeddedJpegs, jpegOrientation, tiffOrientation, orientationMatrix } from '../raw';
+import { findEmbeddedJpegs, jpegOrientation, tiffOrientation, orientationMatrix, webpOrientation } from '../raw';
 
 /* Image work runs on canvas and createImageBitmap: the browser's own decoders,
    which is why JPEG/PNG/WebP/GIF/BMP and (where shipped) AVIF/JXL/HEIC all open
@@ -25,6 +25,9 @@ async function decode(file: File, det: Detection): Promise<Decoded> {
   }
   if (det.mime === 'image/x-raw') return decodeRaw(file);
   try {
+    // browsers turn a JPEG or PNG upright by themselves, a WebP not
+    const turned = det.mime === 'image/webp' ? webpOrientation(new Uint8Array(await file.arrayBuffer())) : 0;
+    if (turned > 1) return upright(await createImageBitmap(file, { imageOrientation: 'none' }), turned);
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     return { bitmap, width: bitmap.width, height: bitmap.height };
   } catch (e) {

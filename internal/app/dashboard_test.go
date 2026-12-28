@@ -134,3 +134,13 @@ func TestNoStaleAccountAfterSwitchingAtTheHub(t *testing.T) {
 		t.Fatalf("B on /dashboard: %d", res.StatusCode)
 	}
 }
+
+// A long name is cut between letters, never inside one.
+func TestLongNameIsCutBetweenLetters(t *testing.T) {
+	_, srv := newTestApp(t, true)
+	c := noRedirect()
+	signIn(t, c, srv.URL, "7", strings.Repeat("山", 100), "long-1", "")
+	if got := meName(t, c, srv.URL); got != strings.Repeat("山", 80) {
+		t.Errorf("name: %q", got)
+	}
+}
