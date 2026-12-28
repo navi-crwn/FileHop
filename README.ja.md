@@ -32,7 +32,7 @@ FileHop は自分で運用できるファイル変換ツールです。ファイ
 curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh | bash
 ```
 
-クローンから使う場合は `./install.sh`。更新は `./update.sh`、削除は `./uninstall.sh` です。`--yes` を付けるとすべて既定値で進み、`--help` でオプション一覧を表示します。
+クローンから使う場合は `./install.sh`。更新は `./update.sh`、削除は `./uninstall.sh` です。`--yes` を付けるとすべて既定値で進み、`--help` でオプション一覧を表示します。`install.sh` はいつでももう一度実行できます。ハブ、ポート、アドレス、データベース、起動方法はそのまま残り、空のデータベースで始める前には確認があります。
 
 ## 変換できるもの
 
@@ -108,7 +108,7 @@ web/src/App.svelte (queue UI)
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
                      ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
-                     ├── run/archive.ts            fflate + a ustar reader
+                     ├── run/archive.ts            fflate, with our own reader and writer for the ZIP directory and TAR (core/zip.ts)
                      └── run/hash.ts               hash-wasm, 8 MB chunks
 
 cmd/filehop          the server: web/dist embedded, headers, HOP ID sign-in, /hop/*

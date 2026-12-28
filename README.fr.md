@@ -32,7 +32,7 @@ L’installation tient en une commande. Le script vérifie votre machine, pose q
 curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh | bash
 ```
 
-Depuis un clone : `./install.sh`. Mettez à jour avec `./update.sh` et désinstallez avec `./uninstall.sh`. Ajoutez `--yes` pour accepter toutes les valeurs par défaut ; `--help` liste les options.
+Depuis un clone : `./install.sh`. Mettez à jour avec `./update.sh` et désinstallez avec `./uninstall.sh`. Ajoutez `--yes` pour accepter toutes les valeurs par défaut ; `--help` liste les options. Vous pouvez relancer `install.sh` à tout moment : il garde le hub, le port, l’adresse, la base de données et le mode d’exécution, et demande avant de commencer avec une base vide.
 
 ## Formats pris en charge
 
@@ -108,7 +108,7 @@ web/src/App.svelte (queue UI)
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
                      ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
-                     ├── run/archive.ts            fflate + a ustar reader
+                     ├── run/archive.ts            fflate, with our own reader and writer for the ZIP directory and TAR (core/zip.ts)
                      └── run/hash.ts               hash-wasm, 8 MB chunks
 
 cmd/filehop          the server: web/dist embedded, headers, HOP ID sign-in, /hop/*

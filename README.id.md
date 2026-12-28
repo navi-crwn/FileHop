@@ -32,7 +32,7 @@ Pasang dengan satu perintah. Skripnya memeriksa komputermu, mengajukan beberapa 
 curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh | bash
 ```
 
-Dari hasil clone: `./install.sh`. Perbarui dengan `./update.sh` dan hapus dengan `./uninstall.sh`. Tambahkan `--yes` untuk menerima semua pilihan bawaan; `--help` menampilkan daftar opsinya.
+Dari hasil clone: `./install.sh`. Perbarui dengan `./update.sh` dan hapus dengan `./uninstall.sh`. Tambahkan `--yes` untuk menerima semua pilihan bawaan; `--help` menampilkan daftar opsinya. Kamu bisa menjalankan `install.sh` lagi kapan saja: hub, port, alamat, database, dan cara menjalankannya tetap sama, dan skrip bertanya dulu sebelum memulai dengan database kosong.
 
 ## Apa yang bisa dikonversi
 
@@ -108,7 +108,7 @@ web/src/App.svelte (queue UI)
                      ├── run/pdf.ts                pdf.js (read) + pdf-lib (write)
                      ├── run/data.ts               papaparse / yaml / read-excel-file, one table model
                      ├── run/text.ts               marked, and a DOM-free HTML → Markdown rule set
-                     ├── run/archive.ts            fflate + a ustar reader
+                     ├── run/archive.ts            fflate, with our own reader and writer for the ZIP directory and TAR (core/zip.ts)
                      └── run/hash.ts               hash-wasm, 8 MB chunks
 
 cmd/filehop          the server: web/dist embedded, headers, HOP ID sign-in, /hop/*
