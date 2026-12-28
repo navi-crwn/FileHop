@@ -10,10 +10,12 @@
 //                    same names, by Liberation Sans 2.1.5 from web/fonts/,
 //                    which is under the SIL Open Font License 1.1.
 //   cmaps/           character maps for CJK text
-//   wasm/            decoders for images in PDFs: JBIG2 and CCITT fax (PDFium,
+//   wasm-<version>/  decoders for images in PDFs: JBIG2 and CCITT fax (PDFium,
 //                    BSD-3-Clause), JPEG 2000 (OpenJPEG, BSD-2-Clause) and
 //                    colour profiles (qcms, MIT). Not QuickJS, which runs a
 //                    PDF's own scripts, and not the copies without WebAssembly.
+// The worker beside that folder (public/vendor/pdf.worker.min.mjs, committed) is
+// copied too: pdf.js refuses one of another version than its own.
 // Runs before `vite dev` and `vite build`; the folder is not committed.
 import { cpSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,6 +26,9 @@ const require = createRequire(import.meta.url);
 const src = dirname(require.resolve('pdfjs-dist/package.json'));
 const dest = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'vendor', 'pdfjs');
 
+const { version } = require('pdfjs-dist/package.json');
+
+cpSync(join(src, 'build', 'pdf.worker.min.mjs'), join(dest, '..', 'pdf.worker.min.mjs'));
 rmSync(dest, { recursive: true, force: true });
 for (const dir of ['standard_fonts', 'cmaps', 'wasm']) {
   const from = join(src, dir);
@@ -31,7 +36,8 @@ for (const dir of ['standard_fonts', 'cmaps', 'wasm']) {
     console.error(`pdfjs-dist has no ${dir}/ (looked in ${src})`);
     process.exit(1);
   }
-  cpSync(from, join(dest, dir), {
+  // the version in the address, because browsers keep these files for a year (see pdfdata.ts)
+  cpSync(from, join(dest, dir === 'wasm' ? `wasm-${version}` : dir), {
     recursive: true,
     filter: p => !/Liberation|quickjs|nowasm/i.test(p.slice(from.length))
   });

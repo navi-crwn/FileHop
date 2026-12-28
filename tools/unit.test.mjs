@@ -1548,7 +1548,7 @@ test('the stand-in for Helvetica and Arial is the OFL release, with its licence 
   assert.match(licence, /Reserved Font Name Liberation/);
   assert.doesNotMatch(licence, /GNU/);
   // the image decoders come along with their licences; QuickJS, which runs a PDF's own scripts, does not
-  const wasm = readdirSync(new URL('../wasm/', out));
+  const wasm = readdirSync(new URL(`../wasm-${require('pdfjs-dist/package.json').version}/`, out));
   assert.deepEqual(wasm.filter(f => !f.startsWith('LICENSE')).sort(), ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']);
   assert.ok(['LICENSE_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_QCMS'].every(f => wasm.includes(f)));
 });

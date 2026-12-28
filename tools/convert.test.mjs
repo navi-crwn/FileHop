@@ -139,8 +139,7 @@ test('reading a protected PDF asks for its password, and says when it is wrong',
   const src = readFileSync(join(dir, 'pdf.mjs'), 'utf8');
   writeFileSync(join(dir, 'pdf-node.mjs'), src
     .replace("import('pdfjs-dist')", "import('pdfjs-dist/legacy/build/pdf.mjs')")
-    .replace(/^.*GlobalWorkerOptions\.workerSrc = .*$/m, '')
-    .replace('...PDF_DATA,', 'verbosity: 0,'));
+    .replace('...pdfSetup(lib),', 'verbosity: 0,'));
   const { runPdf } = await load('pdf-node');
   const info = async (name, opts = {}) => {
     const file = new File([fixture(name)], name);
@@ -196,12 +195,15 @@ test('Pick pages and Split leave no other page hidden in the file', async () => 
   assert.ok((await insideOf(files[pages[2]])).includes('SECRET-THREE'));
 });
 
-test('pdf.js gets the decoders for scanned pages, and the build copies them', () => {
-  const opts = readFileSync(join(dir, 'pdfdata.mjs'), 'utf8');
-  assert.match(opts, /wasmUrl: '\/vendor\/pdfjs\/wasm\/'/);
-  assert.match(opts, /useWorkerFetch: true/);
-  assert.match(opts, /disableFontFace: true/);
-  for (const user of ['run/pdf.ts', 'thumbs.ts']) assert.match(readFileSync(join(here, '../web/src/lib/core', user), 'utf8'), /\.\.\.PDF_DATA/, user);
+test('pdf.js gets its worker and the decoders for scanned pages, both of its own version', async () => {
+  const lib = { version: require('pdfjs-dist/package.json').version, GlobalWorkerOptions: {} };
+  const opts = (await load('pdfdata')).pdfSetup(lib);
+  // the browser keeps /vendor/ for a year: without the version an update would meet the old files
+  assert.equal(lib.GlobalWorkerOptions.workerSrc, `/vendor/pdf.worker.min.mjs?v=${lib.version}`);
+  assert.equal(opts.wasmUrl, `/vendor/pdfjs/wasm-${lib.version}/`);
+  assert.ok(opts.useWorkerFetch && opts.disableFontFace);
+  assert.ok(readFileSync(join(here, '../web/public/vendor/pdf.worker.min.mjs')).equals(readFileSync(join(here, '../node_modules/pdfjs-dist/build/pdf.worker.min.mjs'))), 'the committed worker is the installed one');
+  for (const user of ['run/pdf.ts', 'thumbs.ts']) assert.match(readFileSync(join(here, '../web/src/lib/core', user), 'utf8'), /\.\.\.pdfSetup\(lib\)/, user);
   assert.match(readFileSync(join(here, '../web/scripts/copy-pdfjs-assets.mjs'), 'utf8'), /\['standard_fonts', 'cmaps', 'wasm'\]/);
   for (const f of ['openjpeg.wasm', 'jbig2.wasm', 'qcms_bg.wasm']) assert.ok(existsSync(join(here, '../node_modules/pdfjs-dist/wasm', f)), f);
 });

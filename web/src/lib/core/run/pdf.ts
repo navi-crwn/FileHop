@@ -5,7 +5,7 @@ import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
 import { parsePages } from '../pages';
-import { PDF_DATA } from '../pdfdata';
+import { pdfSetup } from '../pdfdata';
 import { makeCanvas, context2d, encodeCanvas } from '../canvas';
 
 /* PDFs are read with pdf.js (Apache-2.0) and written with pdf-lib (MIT).
@@ -19,10 +19,7 @@ let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
 
 async function pdfjs() {
   if (!pdfjsPromise) {
-    pdfjsPromise = import('pdfjs-dist').then(mod => {
-      mod.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
-      return mod;
-    });
+    pdfjsPromise = import('pdfjs-dist');
     pdfjsPromise.catch(() => { pdfjsPromise = null; }); // the next PDF may try to load it again
   }
   return pdfjsPromise;
@@ -32,7 +29,7 @@ async function openDoc(file: File, password?: string) {
   const lib = await pdfjs();
   // pdf.js 6 has no eval path at all (the isEvalSupported switch is gone from the
   // API because the code it guarded was removed), so a PDF cannot run script here.
-  const task = lib.getDocument({ ...PDF_DATA, data: new Uint8Array(await file.arrayBuffer()), password });
+  const task = lib.getDocument({ ...pdfSetup(lib), data: new Uint8Array(await file.arrayBuffer()), password });
   try {
     return { doc: await task.promise, task };
   } catch (e) {
