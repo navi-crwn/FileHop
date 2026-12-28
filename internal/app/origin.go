@@ -2,7 +2,7 @@ package app
 
 import (
 	"bytes"
-	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -16,6 +16,9 @@ site; the server puts its own address (FILEHOP_BASE_URL) in that place. On an
 address nobody outside can open (localhost, a home network) it leaves them out.
 */
 
+// localNames are the endings of host names that no public name server knows.
+var localNames = []string{".localhost", ".local", ".lan", ".internal", ".home.arpa", ".test", ".invalid"}
+
 // publicOrigin is the base address when people outside can open it, "" otherwise.
 func publicOrigin(base string) string {
 	base = strings.TrimRight(base, "/")
@@ -24,14 +27,19 @@ func publicOrigin(base string) string {
 		return ""
 	}
 	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
-	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if ip = ip.Unmap(); !ip.IsGlobalUnicast() || ip.IsPrivate() {
 			return ""
 		}
-		return base
-	}
-	if !strings.Contains(host, ".") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
-		return ""
+	} else {
+		if !strings.Contains(host, ".") {
+			return ""
+		}
+		for _, end := range localNames {
+			if strings.HasSuffix(host, end) {
+				return ""
+			}
+		}
 	}
 	return base
 }
