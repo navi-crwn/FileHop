@@ -476,6 +476,8 @@ services:
       context: .
       args:
         VERSION: "$VERSION"
+    # your own account, because the data folder below is yours: the image's user could not write in it
+    user: "$(id -u):$(id -g)"
     restart: unless-stopped
     ports:
       - "127.0.0.1:$PORT:8080"
