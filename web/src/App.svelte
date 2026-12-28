@@ -8,7 +8,7 @@
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
-  import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, unsavedResults } from './lib/store/persist';
+  import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, forgetAccountFiles, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
   import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
@@ -18,7 +18,7 @@
   import { zipSync } from 'fflate';
   import Announcement from './lib/components/Announcement.svelte';
   import { feedbackUrl, hubBase } from './lib/feedback';
-  import { account, loadAccount, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
+  import { account, loadAccount, type Who, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
 
   /* The other HOP apps, in family order, with the names and marks the family manifest (hop-assets apps.json)
      gives. Their addresses are never written here: the server reads them from this installation's hub
@@ -114,7 +114,7 @@
   let acctEl = $state<HTMLDetailsElement | undefined>();
 
   const pool = new Pool();
-  const queue = new Queue(pool, { onChange: () => bump() });
+  const queue = new Queue(pool, { onChange: () => bump(), member: () => (account.ready ? account.signedIn : undefined) });
 
   function bump() { version++; }
 
@@ -229,6 +229,7 @@
   // the settings are the browser's, not the tab's: a change in another tab holds here too
   function onStorage(e: StorageEvent) {
     if (e.key === 'filehop-prefs') loadPrefs();
+    if (e.key === MEMBER && e.newValue === null) void recheck(); // another tab saw that the account has signed out
   }
 
   /* The kept list (persist.ts): this tab's own is put back on load and written again within 300 ms of every change;
@@ -243,17 +244,21 @@
     saveTimer = window.setTimeout(async () => {
       saveTimer = undefined;
       const keep = keepQueue;
-      const list = keep ? snapshotJobs(queue.jobs) : [];
+      const list = keep ? snapshotJobs(signedOut ? queue.jobs.filter(j => !j.acct) : queue.jobs) : [];
       kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
     }, 300);
   });
 
   onMount(() => {
+    const who = askWho();
     void (async () => {
       if (!keepQueue) await forgetLists();
       else if (sendPage) await holdList();
       else {
-        const back = queue.restore(await loadQueue());
+        let saved = await loadQueue();
+        // files of an account are shown only once it is clear that it has not signed out since
+        if (saved.some(s => s.acct) && (await who) === 'guest') saved = saved.filter(s => !s.acct);
+        const back = queue.restore(saved);
         if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
       }
       restoring = false;
@@ -276,9 +281,67 @@
   }
 
   // who is signed in (HOP ID); a guest keeps the whole app
+  let asked: Promise<Who> | undefined;
+  /** The first question to the server on this page, asked once. */
+  const askWho = () => (asked ??= loadAccount().then(who => settle(who, false)));
+
+  /* After signing out nothing of the account stays: not its name, not the files added while signed in, not their
+     kept copy. That holds for this page when Back brings it out of the browser's cache, and for every other open tab.
+     Files a guest added stay, and an answer that settles nothing ("unknown") changes nothing. */
+  const MEMBER = 'filehop-member'; // localStorage: an account is in use here; taking it away tells the other tabs
+  let signedOut = $state(false); // the server said so: files of the account are not stored any more
+
+  async function settle(who: Who, wasMember: boolean, cameBack = false): Promise<Who> {
+    if (who === 'unknown') return who;
+    signedOut = who === 'guest';
+    for (const j of queue.jobs) j.acct ??= !signedOut;
+    try { if (signedOut) localStorage.removeItem(MEMBER); else localStorage.setItem(MEMBER, '1'); } catch { /* storage blocked: the other tabs ask when they are looked at */ }
+    if (!signedOut) return who;
+    // Leaving with such a result was confirmed already, so a page that came back keeps none.
+    const stays = (j: Job) => !cameBack && (j.status === 'running' || unsavedResults([j]) > 0);
+    const files = queue.jobs.filter(j => j.acct);
+    const staying = files.some(stays); // another tab signed out, but a result here was not downloaded and exists nowhere else
+    for (const j of files) if (!stays(j)) queue.remove(j);
+    bump();
+    if (staying && wasMember) showToast(i18n.t('account.signed_out'));
+    if (!staying && dash) location.replace(wasMember ? '/' : '/auth/sso?next=%2Fdashboard'); // the dashboard is for an account
+    await forgetAccountFiles();
+    return who;
+  }
+
+  let asking: Promise<unknown> | undefined;
+  function recheck(cameBack = false): Promise<unknown> {
+    const wasMember = account.signedIn;
+    if (!wasMember && !queue.jobs.some(j => j.acct)) return Promise.resolve();
+    return (asking ??= loadAccount(true).then(who => settle(who, wasMember, cameBack)).finally(() => { asking = undefined; }));
+  }
+
+  onMount(() => {
+    const look = () => { if (!document.hidden) void recheck(); };
+    const cover = (on: boolean) => { document.documentElement.style.visibility = on ? 'hidden' : ''; };
+    // the browser may keep this page for the Back button: it goes covered, and is uncovered when the server has answered
+    const leave = () => { if (account.signedIn || queue.jobs.some(j => j.acct)) cover(true); };
+    const back = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const late = setTimeout(() => cover(false), 4000); // no answer is not a sign-out
+      // a question already on its way (the page became visible) knows nothing about coming back: ask after it
+      void Promise.resolve(asking).then(() => recheck(true)).finally(() => { clearTimeout(late); cover(false); });
+    };
+    addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    addEventListener('pagehide', leave);
+    addEventListener('pageshow', back);
+    return () => {
+      removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+      removeEventListener('pagehide', leave);
+      removeEventListener('pageshow', back);
+    };
+  });
+
   onMount(() => {
     const justBack = takeRecheckMark();
-    void loadAccount().then(() => {
+    void askWho().then(() => {
       // a session the hub has not vouched for lately: ask it once, quietly, on this page load only
       // (never when files are queued or a conversion runs: leaving the page would drop them; the next load checks)
       if (!dash && !justBack && account.stale && queue.jobs.length === 0 && !running) recheckQuietly('/');
@@ -287,9 +350,9 @@
     if (code) showToast(i18n.t('auth.err_' + code));
   });
 
-  // the dashboard is for a signed-in account: if the session is gone, go through the hub and come back
+  // the dashboard is for a signed-in account: a session the hub has not vouched for lately goes through the hub and back
   $effect(() => {
-    if (dash && account.ready && !account.signedIn && account.sso) location.replace('/auth/sso?next=%2Fdashboard');
+    if (dash && account.ready && account.stale) location.replace('/auth/sso?next=%2Fdashboard');
   });
 
   // count the network requests this tab makes, so the claim is checkable

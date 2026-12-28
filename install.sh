@@ -89,14 +89,16 @@ rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 
 _ENV_TMP=''
 cleanup_env_tmp() { [ -n "$_ENV_TMP" ] && rm -f "$_ENV_TMP"; _ENV_TMP=''; return 0; }
 set_env() {
-  local f="$1" k="$2" v="$3"
+  local f="$1" k="$2" v="$3" p
   case "$v" in *[!A-Za-z0-9_./:@%+,=-]*|'') v="\"$(printf '%s' "$v" | sed 's/[\\"$`]/\\&/g')\"" ;; esac
   _ENV_TMP="$(umask 077; mktemp "$f.XXXXXX")" || return 1
   # cp -p carries over mode and group (and the owner when allowed); its content is replaced next
   if [ -f "$f" ]; then cp -p "$f" "$_ENV_TMP" 2>/dev/null || chmod 600 "$_ENV_TMP"; fi
-  if grep -qE "^#?[[:space:]]*${k}=" "$f" 2>/dev/null; then
+  # A line in use comes before one behind a #: that one can be a sentence about the setting.
+  p="^#? *${k}="; if grep -q "^${k}=" "$f" 2>/dev/null; then p="^${k}="; fi
+  if grep -qE "$p" "$f" 2>/dev/null; then
     # through the environment: awk -v would take the backslashes out of the value
-    K="$k" V="$v" awk 'BEGIN{d=0; k=ENVIRON["K"]; v=ENVIRON["V"]} { if (!d && $0 ~ "^#?[ \t]*" k "=") { print k "=" v; d=1 } else print }' "$f" >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
+    K="$k" V="$v" P="$p" awk 'BEGIN{d=0; k=ENVIRON["K"]; v=ENVIRON["V"]; p=ENVIRON["P"]} { if (!d && $0 ~ p) { print k "=" v; d=1 } else print }' "$f" >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
   else
     { cat "$f" 2>/dev/null || true; printf '%s=%s\n' "$k" "$v"; } >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
   fi

@@ -6,7 +6,7 @@
 //
 //	GET  /sso/filehop?state&return_to  sign-in page; POST issues a ticket and keeps a stub session cookie
 //	GET  /sso/filehop?prompt=none&…    silent: a ticket when that cookie is set, else error=login_required (never a page)
-//	GET  /logout                       chained logout through FileHop's /auth/sso/logout
+//	GET  /logout?return=                chained logout through FileHop's /auth/sso/logout, then back to return
 //	POST /push?type=...&sub=...         a signed account event to FileHop /hop/events (as "helink")
 //	GET  /imperium/{path...}            a signed GET to FileHop /hop/{path} (as "imperium")
 //	POST /action?sub=...                a signed revoke_sessions action to FileHop /hop/users/{sub}/actions (as "imperium")
@@ -129,6 +129,7 @@ func main() {
 			return
 		}
 		if f := strings.SplitN(os.Getenv("STUB_AUTO"), "|", 3); len(f) == 3 {
+			http.SetCookie(w, &http.Cookie{Name: "stub_acct", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Value: strings.Join(f, "|")})
 			issue(w, r, q.Get("return_to"), q.Get("state"), f[0], f[1], f[2], "active")
 			return
 		}
@@ -147,7 +148,11 @@ func main() {
 	m.HandleFunc("GET /up", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	m.HandleFunc("GET /logout", func(w http.ResponseWriter, r *http.Request) {
 		http.SetCookie(w, &http.Cookie{Name: "stub_acct", Path: "/", MaxAge: -1})
-		http.Redirect(w, r, app+"/auth/sso/logout?next="+url.QueryEscape(self+"/?out=signed+out+everywhere"), http.StatusFound)
+		next := self + "/?out=signed+out+everywhere"
+		if back := r.URL.Query().Get("return"); localURL(back) { // as the hub does: back to the app the person came from
+			next = back
+		}
+		http.Redirect(w, r, app+"/auth/sso/logout?next="+url.QueryEscape(next), http.StatusFound)
 	})
 	m.HandleFunc("POST /push", func(w http.ResponseWriter, r *http.Request) {
 		counter++

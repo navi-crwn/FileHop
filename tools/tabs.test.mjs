@@ -251,6 +251,22 @@ test('back from the back/forward cache: the tab has its list again, also when an
   assert.deepEqual(stored(), [['a.png'], ['b.png']]);
 });
 
+test('signed out: what the account added goes from this list and from lists without a tab, what a guest added stays', async () => {
+  const mine = (name) => ({ ...job(name), acct: true });
+  const closed = await page(), only = await page(), here = await page(), other = await page();
+  for (const p of [closed, only, here, other]) await p.loadQueue();
+  await closed.saveQueue([job('guest1.png'), mine('mine1.png')]);
+  await only.saveQueue([mine('mine2.png')]);
+  await here.saveQueue([mine('mine3.png'), job('guest3.png')]);
+  await other.saveQueue([mine('mine4.png')]);
+  await closed.leave(); await only.leave();
+  const at = [...store.values()].find((v) => v.jobs[0].name === 'guest1.png').at;
+  await here.forgetAccountFiles();
+  assert.deepEqual(stored(), [['guest1.png'], ['guest3.png'], ['mine4.png']], 'the list of an open tab is that tab\'s to clean');
+  assert.equal([...store.values()].find((v) => v.jobs[0].name === 'guest1.png').at, at, 'its seven days do not start again');
+  assert.equal((await (await page({ session: closed.session })).loadQueue())[0].acct, undefined);
+});
+
 test('storage that is refused (some private windows) keeps nothing and breaks nothing', async () => {
   const a = await page();
   const broken = indexedDB.open;

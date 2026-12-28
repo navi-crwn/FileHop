@@ -204,6 +204,7 @@
   "account.signed_in_as": "Masuk sebagai",
   "account.hop_id": "Akun HOP ID",
   "account.sign_out": "Keluar",
+  "account.signed_out": "Kamu sudah keluar. Hasil yang belum kamu unduh tetap ada di tab ini sampai tab ditutup.",
   "account.sign_in": "Masuk",
   "auth.err_expired": "Proses masuk terlalu lama atau dimulai di browser lain. Coba masuk lagi.",
   "auth.err_invalid": "Tautan masuk ini sudah tidak berlaku. Coba masuk lagi.",
@@ -398,6 +399,6 @@
   "job.entries": "Berisi {n} item",
   "toast.restored": "Daftar kamu kembali: {n} file dari sebelum dimuat ulang. Konversi lagi untuk mendapatkan hasilnya.",
   "settings.keep": "Simpan daftar saat halaman dimuat ulang",
-  "settings.keep_hint": "File hanya tersimpan di browser ini, tidak pernah di server, sampai kamu mengosongkan daftar. Setiap tab punya daftar sendiri. Daftar dari tab yang ditutup muncul lagi di tab FileHop berikutnya yang kamu buka, paling lama 7 hari.",
+  "settings.keep_hint": "File hanya tersimpan di browser ini, tidak pernah di server, sampai kamu mengosongkan daftar. Setiap tab punya daftar sendiri. Daftar dari tab yang ditutup muncul lagi di tab FileHop berikutnya yang kamu buka, paling lama 7 hari. File yang kamu tambahkan saat masuk ke akun juga dihapus saat kamu keluar.",
   "privacy.kept": "Jika halaman dimuat ulang, file yang kamu tambahkan tetap tersimpan di browser ini (bukan di server) agar daftarnya kembali. Mengosongkan daftar akan menghapusnya; fitur ini bisa dimatikan di Pengaturan."
 }

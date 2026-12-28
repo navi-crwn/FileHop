@@ -73,6 +73,19 @@
         var o = document.createElement('a'); o.href = me.logout_url || '/auth/sso/logout'; o.textContent = d.out; menu.append(o);
         det.append(sum, menu);
         acct.replaceWith(det);
+        // Signed out meanwhile, here or in another tab: the name goes, also when Back brings this page out of the
+        // browser's cache. No answer, or a session the hub cannot vouch for just now, is not a sign-out.
+        var look = function () {
+          if (document.hidden) return;
+          fetch('/api/v1/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (now) {
+            if (!now.signed_in && !now.stale) location.reload();
+          }).catch(function () { /* offline */ });
+        };
+        addEventListener('focus', look);
+        document.addEventListener('visibilitychange', look);
+        addEventListener('storage', function (e) { if (e.key === 'filehop-member' && e.newValue === null) location.reload(); });
+        addEventListener('pagehide', function () { root.style.visibility = 'hidden'; });
+        addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
       } else if (me.sso) {
         var a = document.createElement('a');
         a.className = 'btn'; a.href = '/auth/sso?next=%2Fchangelog'; a.textContent = d.sign;

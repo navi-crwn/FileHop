@@ -204,6 +204,7 @@
   "account.signed_in_as": "Conectado como",
   "account.hop_id": "Conta HOP ID",
   "account.sign_out": "Sair",
+  "account.signed_out": "Você saiu da conta. Os resultados que você ainda não baixou ficam nesta aba até você fechá-la.",
   "account.sign_in": "Entrar",
   "auth.err_expired": "O login demorou demais ou foi iniciado em outro navegador. Tente de novo.",
   "auth.err_invalid": "Este link de login não é mais válido. Tente de novo.",
@@ -398,6 +399,6 @@
   "job.entries": "Itens dentro: {n}",
   "toast.restored": "Sua lista de antes de recarregar voltou. Arquivos: {n}. Converta de novo para obter os resultados.",
   "settings.keep": "Manter minha lista ao recarregar",
-  "settings.keep_hint": "Os arquivos ficam só neste navegador, nunca em um servidor, até você limpar a lista. Cada aba tem a própria lista. A lista de uma aba fechada volta na próxima aba do FileHop que você abrir, por até 7 dias.",
+  "settings.keep_hint": "Os arquivos ficam só neste navegador, nunca em um servidor, até você limpar a lista. Cada aba tem a própria lista. A lista de uma aba fechada volta na próxima aba do FileHop que você abrir, por até 7 dias. Os arquivos que você adiciona com a conta aberta também são removidos quando você sai.",
   "privacy.kept": "Se você recarregar a página, os arquivos adicionados ficam guardados neste navegador (não em um servidor) para a lista voltar. Limpar a lista os apaga; você pode desligar isso nas Configurações."
 }
