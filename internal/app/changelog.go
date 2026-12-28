@@ -196,15 +196,13 @@ type changePage struct {
 	PageLabel         string
 	Previous, Next    string
 	Langs             []changeLink
+	Origin            string         // the public address of this installation, "" without one (origin.go)
 	Canonical         string         // this page's own address (the bare one for English or no ?lang=)
 	Hreflang          []hreflangLink // the nine alternates and x-default
 	Home              template.URL   // "/" that keeps a per-language address's language
 	Feedback          string         // the Feedback link, "" without a hub address
 	Hub               string         // the hub address (Terms, Part of), "" without one
 }
-
-// changeOrigin is the site address the changelog states, as index.html does for the other pages.
-const changeOrigin = "https://file.hel.ink"
 
 func changeURL(lang string, page int) string {
 	q := url.Values{}
@@ -215,7 +213,7 @@ func changeURL(lang string, page int) string {
 	return "/changelog?" + q.Encode()
 }
 
-func buildChangePage(r *http.Request, cfg Config, family []familyApp) changePage {
+func buildChangePage(r *http.Request, cfg Config, origin string, family []familyApp) changePage {
 	lang := changeLang(r)
 	s := changeText[lang]
 	all := changes().Entries
@@ -230,11 +228,13 @@ func buildChangePage(r *http.Request, cfg Config, family []familyApp) changePage
 	p.Feedback = feedbackURL(cfg.feedbackBase(), "changelog", cfg.Version)
 	p.PageLabel = fmt.Sprintf(s.PageOf, page, pages)
 	explicit := explicitLang(r)
-	p.Canonical = changeOrigin + "/changelog"
-	if explicit {
-		p.Canonical = langAddress(changeOrigin, "/changelog", lang)
+	if p.Origin = origin; origin != "" {
+		p.Canonical = origin + "/changelog"
+		if explicit {
+			p.Canonical = langAddress(origin, "/changelog", lang)
+		}
+		p.Hreflang = hreflangLinks(origin, "/changelog")
 	}
-	p.Hreflang = hreflangLinks(changeOrigin, "/changelog")
 	p.Home = template.URL("/" + langQuery(lang, explicit))
 	kinds := map[string]string{"tag": s.Release, "pr": s.PR, "commit": s.Commit}
 	for _, e := range all[(page-1)*changelogPerPage : min(page*changelogPerPage, len(all))] {
@@ -257,7 +257,7 @@ func buildChangePage(r *http.Request, cfg Config, family []familyApp) changePage
 }
 
 func (a *App) changelog(w http.ResponseWriter, r *http.Request) {
-	p := buildChangePage(r, a.cfg, a.familyApps())
+	p := buildChangePage(r, a.cfg, a.origin, a.familyApps())
 	h := w.Header()
 	setAppHeaders(h)
 	h.Set("Content-Type", "text/html; charset=utf-8")

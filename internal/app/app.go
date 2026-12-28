@@ -5,6 +5,7 @@
 package app
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -50,7 +51,7 @@ type App struct {
 	started time.Time
 	hubUp   func() bool // is the hub reachable (cached); replaced in tests
 	ann     *annSource  // family announcements from the hub (announce.go)
-	origin  string      // the site address index.html states (canonical, sitemap)
+	origin  string      // the public address of this installation (origin.go), "" without one
 	send    sendHub
 	px      pixelGate
 	// the hub's app registry for the family list (family.go); famClient is replaced in tests
@@ -64,10 +65,9 @@ func New(cfg Config, d *db.DB, static fs.FS) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{cfg: cfg, db: d, static: static, index: index, pages: buildPages(index, cfg.feedbackBase(), cfg.Version), used: usedTickets{m: map[string]int64{}}, started: time.Now()}
-	if m := pageOriginRe.FindSubmatch(index); m != nil {
-		a.origin = string(m[1])
-	}
+	origin := publicOrigin(cfg.BaseURL)
+	pages := buildPages(index, origin, cfg.feedbackBase(), cfg.Version)
+	a := &App{cfg: cfg, db: d, static: static, index: siteIndex(index, origin), origin: origin, pages: pages, used: usedTickets{m: map[string]int64{}}, started: time.Now()}
 	a.hubUp = newHubProbe(cfg.SSOURL).Up
 	if cfg.SSOEnabled() {
 		a.ann = newAnnSource(cfg.SSOURL)
@@ -197,6 +197,12 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
 	} else if strings.HasSuffix(name, ".webmanifest") {
 		h.Set("Content-Type", "application/manifest+json")
+	}
+	if name == "robots.txt" {
+		if b, err := fs.ReadFile(a.static, name); err == nil {
+			http.ServeContent(w, r, name, st.ModTime(), bytes.NewReader(siteRobots(b, a.origin)))
+			return
+		}
 	}
 	http.ServeContent(w, r, name, st.ModTime(), f.(readSeeker))
 }

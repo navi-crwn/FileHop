@@ -639,7 +639,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--a
    The add button keeps its text for screen readers; settings stay one tap away in the hero. */
 @media (max-width: 639px) {
   .topbar { flex-wrap: nowrap; padding: 8px 12px; }
-  .opt { flex: 1 1 100%; }
+  .opt { flex: 1 1 100%; min-width: 0; } /* or the slider keeps its own width and its value slides under the X */
   .opt input[type="range"] { flex: 1; width: auto; min-width: 0; }
   .topbar .tbtn.primary, .topbar .topnav-send { width: var(--hop-ctl-h); padding: 0; }
   .topbar .tbtn.primary .tlabel, .topbar .topnav-send .tlabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

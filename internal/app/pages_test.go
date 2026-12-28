@@ -27,7 +27,7 @@ func builtApp(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	a, err := New(Config{Version: "test"}, d, web.Dist())
+	a, err := New(Config{Version: "test", BaseURL: siteOrigin}, d, web.Dist())
 	if err != nil {
 		t.Fatal(err)
 	}
