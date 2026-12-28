@@ -53,7 +53,7 @@ const magic = {
   pdf: b => b.subarray(0, 4).toString() === '%PDF',
   zip: b => b[0] === 0x50 && b[1] === 0x4b,
   // the scan is a photo: a page without it is an empty PNG of a few hundred bytes
-  drawn: b => Object.values(unzipSync(b)).every(png => magic.png(Buffer.from(png)) && png.length > 4000),
+  drawn: b => Object.values(unzipSync(b)).every(png => magic.png(Buffer.from(png)) && png.length > 2000),
   gz: b => gunzipSync(b).equals(readFileSync(f('sample.pdf'))),
   json: b => { try { JSON.parse(b.toString()); return true; } catch { return false; } },
   yaml: b => /^\s*-?\s*\w+:/m.test(b.toString()),

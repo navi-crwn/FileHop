@@ -8,7 +8,7 @@ npm run lint:i18n    # 9 locales: same keys, same {placeholders}, no Arabic
 npm run check        # svelte-check
 go test ./...        # server: headers, routes, sign-in, tickets, account events, /hop/* signatures
 npm run fixtures     # testdata/: real PNG, JPEG, HEIC, JPEG XL, 3-page PDF, CSV, JSON, YAML, MD, ZIP, hand-written TIFF, a synthetic camera RAW and hostile files
-npm run matrix -- http://localhost:8095   # 37 conversions in Chromium, WebKit and Firefox
+npm run matrix -- http://localhost:8095   # 36 conversions in Chromium, WebKit and Firefox
 node tools/tabs-e2e.mjs http://localhost:8095   # the kept list with several tabs (needs playwright-core, see the file)
 node tools/queue-e2e.mjs http://localhost:8095  # stop, reload, crash, missing file or engine during a conversion
 ```
