@@ -12,6 +12,13 @@ export function fmtSize(bytes: number): string {
   return `${gb < 10 ? gb.toFixed(2) : gb.toFixed(1)} ${i18n.t('size.gb')}`;
 }
 
+/** A size limit, rounded down so a file of exactly this size still works. */
+export function fmtLimit(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return `${fmtNum(Math.floor((mb / 1024) * 10) / 10, i18n.locale)} ${i18n.t('size.gb')}`;
+  return `${mb >= 100 ? Math.floor(mb / 10) * 10 : Math.floor(mb)} ${i18n.t('size.mb')}`;
+}
+
 export function fmtPct(v: number): string {
   return `${Math.round(Math.abs(v) * 100)}%`;
 }

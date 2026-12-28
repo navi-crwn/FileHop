@@ -11,7 +11,7 @@ export const KNOWN_ERRORS = [
   'json_parse', 'csv_parse', 'yaml_parse', 'worker_crash', 'raw_no_preview',
   'already_markdown', 'merge_needs_two', 'svg_needs_main_thread', 'out_of_memory',
   'xlsx_read', 'xlsx_too_big', 'file_unreadable', 'engine_missing',
-  'archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large'
+  'archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large', 'file_too_large'
 ] as const;
 
 /** codes that share another code's sentence */
@@ -51,6 +51,8 @@ export interface ErrorInfo {
   detail: string;
   /** words the sentence needs */
   vars?: Record<string, string>;
+  /** the largest file that does work, in bytes; the card writes it as {size} */
+  largest?: number;
 }
 
 export function errorInfo(error: string | undefined, category: string, fileName = ''): ErrorInfo {
@@ -65,6 +67,7 @@ export function errorInfo(error: string | undefined, category: string, fileName 
   }
   // in a merge the protected PDF is often not the one whose card shows the message: name it
   if (head === 'pdf_encrypted' && rest && rest !== fileName) return { key: 'err.pdf_encrypted_in', detail: '', vars: { name: rest } };
+  if (head === 'file_too_large') return { key: 'err.file_too_large', detail: '', largest: Number(rest) };
   if (NOT_LOADED.test(error)) return { key: 'err.engine_missing', detail: error };
   if ((KNOWN_ERRORS as readonly string[]).includes(head)) return { key: `err.${head}`, detail: '' };
   // An encoder that runs out of memory (a WebAssembly one stops with "unreachable") says so,

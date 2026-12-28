@@ -98,7 +98,7 @@
         {
           "type": "changed",
           "where": "Home page, wording",
-          "text": "The home page, the privacy box and the settings speak plainly: \"Your files never leave this device\" instead of \"Watch the Network tab\", \"Big files won't freeze the page\" instead of \"off the main thread\", \"Everything happens inside this browser tab\" instead of File API and blob URL, and \"Not supported yet: Word and Excel files, RAR and 7z archives, video and audio\" without pandoc, WASM or WebCodecs. \"Engine & settings\" is \"Settings\", the red \"Drop everything\" is \"Clear all files from this tab\", and the out-of-memory message no longer mentions a \"max width\" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing."
+          "text": "The home page, the privacy box and the settings speak plainly: \"Your files never leave this device\" instead of \"Watch the Network tab\", \"Big files won't freeze the page\" instead of \"off the main thread\", \"Everything happens inside this browser tab\" instead of File API and blob URL, and \"Not supported yet: Word and PowerPoint files, OpenDocument files (.odt, .ods), RAR and 7z archives, video and audio\" without pandoc, WASM or WebCodecs. \"Engine & settings\" is \"Settings\", the red \"Drop everything\" is \"Clear all files from this tab\", and the out-of-memory message no longer mentions a \"max width\" control that does not exist. The opening paragraph is shorter, so the drop area shows sooner on a phone. Reason: these were developer terms that told most visitors nothing."
         },
         {
           "type": "changed",
@@ -128,7 +128,7 @@
         {
           "type": "fixed",
           "where": "Cards, damaged PDFs and Office files",
-          "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card says Office documents are not supported yet and suggests saving the sheet as CSV. Reason: the old messages blamed the wrong thing."
+          "text": "A damaged PDF showed the library's own text (\"Invalid PDF structure\"); it now says the PDF is damaged or not really a PDF and what to try, and a password-protected PDF says so. A .xlsx, .docx or .pptx file no longer gets a warning badge (these files are ZIP inside, which is normal) and, instead of \"not a readable ZIP\", the card of a Word or PowerPoint file says that these are not supported yet. Reason: the old messages blamed the wrong thing."
         },
         {
           "type": "fixed",

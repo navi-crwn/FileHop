@@ -23,7 +23,8 @@ FileHop is a file converter you can run yourself. Drop files on the page, pick a
 
 - need a PNG as WebP, a scan as PDF, or a PDF split into pages, and do not want to hand the file to a website,
 - turn CSV into JSON or YAML (and back) without a spreadsheet,
-- want to see what is inside a ZIP, or check a file's SHA-256, on a machine where they cannot install software.
+- want to see what is inside a ZIP, or check a file's SHA-256, on a machine where they cannot install software,
+- want to move a file from one device to another without uploading it: open Send and type its six-digit code on the other device.
 
 Install it with one command. The script checks your computer, asks a few questions, and can connect FileHop to a HOP ID account hub:
 
@@ -38,26 +39,26 @@ From a clone: `./install.sh`. Update with `./update.sh` and remove with `./unins
 | Category | In | Out |
 |---|---|---|
 | Images | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
-| PDF | PDF | merged, split (ZIP), rotated, page selection, pages → PNG/JPEG (ZIP), document info (JSON) |
+| PDF | PDF | merged, split (ZIP), rotated, page selection; pages → PNG/JPEG (ZIP) and document info (JSON), also from a PDF with a password |
 | Data | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | Text | Markdown, HTML, plain text | HTML, Markdown, plain text |
 | Archives | ZIP, TAR, GZIP | ZIP (repacked), GZIP, listing (JSON) |
-| Anything | any file | SHA-256, BLAKE3, MD5 |
+| Anything | any file | ZIP, GZIP, SHA-256, BLAKE3, MD5 |
 
 \* AVIF output is offered only where the browser's own encoder can write it. Canvas silently returns a PNG when it cannot, so FileHop checks the result and hides the target instead of handing you a mislabelled file.
 
 † Camera RAW (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW) is converted from the JPEG preview the camera stored in the file, not developed from the sensor data. HEIC and JPEG XL are decoded by WebAssembly engines (libheif, libjxl) that load only when such a file is dropped; HEIC is only ever read. GIF output keeps one frame, up to 256 colours.
 
-**Not here yet:** DOCX and LaTeX (needs pandoc, GPL), RAR and 7z, video and audio. The app says so in its formats section rather than pretending.
+**Not here yet:** Word, PowerPoint and OpenDocument files, LaTeX, RAR and 7z archives, video and audio.
 
-Tested on 2026-11-08 in Chromium 158, Firefox 159 and the WebKit engine (22 conversions each, all passed). Safari on a Mac or iPhone has not been tested yet. Details: [docs/TESTING.md](docs/TESTING.md).
+Tested on 2026-12-28 in Chromium 159, Firefox 161 and the WebKit engine 27.2 (36 conversions each, all passed). Safari on a Mac or iPhone has not been tested yet. Details: [docs/TESTING.md](docs/TESTING.md).
 
 ## What the server sees
 
 - The app's own files (HTML, scripts, fonts). Every request is same-origin; the page loads nothing from any other site.
 - If you sign in with HOP ID: your HOP ID number, name and email, and a session cookie. Signing out, or being signed out by the hub, deletes the session.
 - Never a file, a file name, or a conversion result, except the one you send yourself with "Save to PixelHop" (only when it is switched on and you are signed in): that file is held in memory for the length of the call, signed as you, forwarded to PixelHop and forgotten; it is never written to disk or logged by FileHop. (PixelHop's request line carries the file name, because the name is part of the signed path; FileHop's own request carries it in a header, not in the address.)
-- On `/send` (a file straight from one device to another): a short-lived six-digit room code, the two devices' session descriptions for a few seconds while they connect, and their IP addresses. After that the devices talk directly and the server is out of the path; the file, its name and its size never reach it. The file travels encrypted between the two browsers, and FileHop does not scan it.
+- On `/send` (a file straight from one device to another): a short-lived six-digit room code, the two devices' session descriptions for a few seconds while they connect, and their IP addresses. After that the devices talk directly and the server is out of the path; the file, its name and its size never reach it. The file travels encrypted between the two browsers, and FileHop does not scan it. You can send files of up to 2 GB, or 4 GB when you are signed in.
 
 The page runs cross-origin isolated (`Cross-Origin-Embedder-Policy: require-corp`) with a strict Content Security Policy: no inline scripts, no `eval`, no third-party hosts.
 
@@ -86,15 +87,15 @@ npm run local        # http://localhost:8095, the Go server + a stand-in hub on 
 
 ## FAQ
 
-**Is my file sent anywhere?** No. Open the Network tab in your browser's developer tools while a conversion runs: it stays empty.
+**Is my file sent anywhere?** No. Open the Network tab in your browser's developer tools while a conversion runs: you see parts of the app coming from this site, and no file going out. Only "Save to PixelHop" and Send move a file, and only when you use them.
 
-**Do I need an account?** No. Everything works without one. A HOP ID only adds the account menu today; synced presets come later.
+**Do I need an account?** No. Every conversion works without one. A HOP ID adds a dashboard, sending files of up to 4 GB instead of 2 GB, and "Save to PixelHop" where that is switched on.
 
-**How big can a file be?** As big as your browser's memory allows. FileHop estimates the memory a job needs before it starts and tells you when a file is too large for this device. Batches are capped at 50 files.
+**How big can a file be?** As big as your browser's memory allows. FileHop estimates the memory a conversion needs before it starts. When a file is too large, the card says up to what size that conversion works in this browser. Checksums work for a file of any size. A list holds up to 50 files.
 
 **Why is AVIF missing on my computer?** Your browser cannot write AVIF. FileHop only offers formats it can actually produce.
 
-**Are the conversions safe for untrusted files?** FileHop treats every file as hostile: archives are measured before they are unpacked (zip bombs and `../` paths are refused), SVG is drawn through an image element that never runs scripts, and PDFs are read with pdf.js, which does not run a document's JavaScript.
+**Are the conversions safe for untrusted files?** FileHop treats every file as hostile: archives are measured before or while they are unpacked (zip bombs and `../` paths are refused), SVG is drawn through an image element that never runs scripts, and PDFs are read with pdf.js, which does not run a document's JavaScript.
 
 ## Under the hood
 
@@ -116,10 +117,10 @@ internal/db          SQLite: accounts, sessions, handled event ids (no files)
 internal/hop         HOP App Protocol v1, the same as NoteHop's
 ```
 
-- **Type comes from the bytes.** Magic bytes first, the extension second. A JPEG renamed `.txt` still opens, and the card says "Name ≠ content".
+- **Type comes from the bytes.** Magic bytes first, the extension second. A JPEG renamed `.txt` still opens, and the card says "Type doesn't match name".
 - **One job, one worker.** The pool leaves a core for the page, drops to 2 workers on phones and low-memory devices, and can be pinned to 1 in the settings.
 - **Canvas work moves to the page when it must.** SVG needs an `<img>`, and browsers without `OffscreenCanvas` (Safari before 16.4) cannot draw in a worker, so those jobs take one main-thread slot.
-- **Nothing is fetched at run time.** The whole engine is in the bundle (about 236 KB gzip for the worker chunk, 45 KB for the page).
+- **Nothing comes from another site.** The converter is about 240 KB gzip and the page 72 KB. The larger engines (PDF, HEIC, JPEG XL) load from this server the first time a file needs them.
 - **`/send` is peer to peer.** WebRTC data channel, one ordered reliable channel, 16 KB messages with two layers of backpressure, SHA-256 checked before a file is offered for saving, and a six-digit number both people compare (committed to before the handshake, so the signalling server cannot pick a certificate after seeing the real one). Optional environment: `FILEHOP_TRUST_PROXY=1` behind nginx, `FILEHOP_STUN_URLS` for STUN. No TURN: a pair that cannot connect is told so.
 - **For the family:** `/hop/health`, `/hop/manifest`, `/hop/stats`, `/hop/users/{sub}` and `/hop/events` answer signed calls from the Imperium control panel and the hub.
 
@@ -138,7 +139,7 @@ Everything FileHop needs is in public repositories: no private repository, no to
 | --- | --- | --- |
 | [HEL.ink](https://github.com/navi-crwn/HEL.ink) (hub, HOP ID) | Optional: adds “Sign in with HOP ID” | Accounts and sign-in for every app |
 | [Imperium](https://github.com/navi-crwn/Imperium) | Optional | Admin panel for the whole family; needs the hub |
-| Family fonts and tiles | Nothing to install: loaded from `hel.ink/hop-assets` | Without hel.ink: system fonts, no floating tiles |
+| Family fonts and tiles | Nothing to install: they are part of FileHop | Works the same without hel.ink |
 
 - **Install order**: `./install.sh` asks whether FileHop should join a HOP hub you already run (`--hub existing`) or install the [hub](https://github.com/navi-crwn/HEL.ink) together with FileHop (`--hub new`). Installing FileHop on its own is no longer offered.
 - **Minimum settings**: `FILEHOP_BASE_URL`; with the hub: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`.

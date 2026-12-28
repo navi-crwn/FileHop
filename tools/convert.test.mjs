@@ -18,7 +18,7 @@ const here = new URL('.', import.meta.url).pathname;
 const dir = mkdtempSync(join(here, '.convert-test-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
-for (const rel of ['raw', 'features', 'actions', 'detect', 'zip', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
+for (const rel of ['raw', 'features', 'actions', 'detect', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
   const src = readFileSync(join(here, '../web/src/lib/core', `${rel}.ts`), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   writeFileSync(join(dir, rel.replace('run/', '') + '.mjs'), js.replace(/from '\.\.?\/(\w+)'/g, "from './$1.mjs'"));
@@ -386,7 +386,7 @@ test('TAR: long names, hard links, and a file cut short', async () => {
 });
 
 test('every new error code has a sentence', () => {
-  for (const code of ['archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large']) {
+  for (const code of ['archive_encrypted', 'pdf_password', 'pdf_password_wrong', 'pdf_encrypted', 'image_too_large', 'file_too_large']) {
     assert.equal(errors.errorInfo(code, 'pdf').key, `err.${code}`);
   }
 });

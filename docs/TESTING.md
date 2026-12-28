@@ -11,6 +11,7 @@ npm run fixtures     # testdata/: real PNG, JPEG, HEIC, JPEG XL, 3-page PDF, CSV
 npm run matrix -- http://localhost:8095   # 36 conversions in Chromium, WebKit and Firefox
 node tools/tabs-e2e.mjs http://localhost:8095   # the kept list with several tabs (needs playwright-core, see the file)
 node tools/queue-e2e.mjs http://localhost:8095  # stop, reload, crash, missing file or engine during a conversion
+node tools/home-e2e.mjs http://localhost:8095   # no box on the home page cuts its text: 9 languages, 3 widths, with and without reduced motion
 ```
 
 ## /send (peer to peer)
@@ -57,6 +58,6 @@ Two things this round found and fixed, worth recording because they are easy to 
 
 **Three engines, 2026-11-08** (`tools/browser-matrix.mjs`, production build behind the Go server): Chromium 158, WebKit 27.2 (Playwright's WebKit on Windows, not Apple Safari) and the official Firefox 159 build each passed all 22 cases (one or more files per category, merge, hostile files, hash): `crossOriginIsolated === true`, zero external requests, no console errors, no CSP violations. WebKit without `OffscreenCanvas` failed every raster conversion before this round; those jobs now run on the page.
 
-**Image formats added 2026-11-18** (HEIC, JPEG XL, RAW preview, GIF out, TIFF in) were run in Chromium only, through the production-header server: every conversion produced the right file signature, no Content Security Policy violation was reported, and the decoded pixels of HEIC, JPEG XL, RAW and TIFF matched the source. The HEIC and JPEG XL files are real (libheif and libjxl wrote them); the RAW file is synthetic (a TIFF header plus real JPEGs), so **no real camera RAW file has been tried**. WebKit and Firefox have not run these cases yet (`tools/browser-matrix.mjs` has them).
+**Image formats added 2026-11-18** (HEIC, JPEG XL, RAW preview, GIF out, TIFF in) were run in Chromium only, through the production-header server: every conversion produced the right file signature, no Content Security Policy violation was reported, and the decoded pixels of HEIC, JPEG XL, RAW and TIFF matched the source. The HEIC and JPEG XL files are real (libheif and libjxl wrote them); the RAW file is synthetic (a TIFF header plus real JPEGs), so **no real camera RAW file has been tried**. WebKit and Firefox ran these cases on 2026-12-28 (see above).
 
-**Not tested:** Safari on macOS/iOS (no Apple machine), iOS and Android layouts on real devices, screen readers, a 200-file batch, and files above ~100 MB. Treat those as open items, not as done. AVIF output is untested as a success path: the browser used here cannot encode AVIF, so the only AVIF behaviour proven is that the target is hidden and the engine refuses rather than mislabelling a PNG.
+**Not tested:** Safari on macOS/iOS (no Apple machine), iOS and Android layouts on real devices, screen readers, and a full list of 50 large files. Treat those as open items, not as done. AVIF output is untested as a success path: the browser used here cannot encode AVIF, so the only AVIF behaviour proven is that the target is hidden and the engine refuses rather than mislabelling a PNG.

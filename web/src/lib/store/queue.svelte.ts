@@ -1,6 +1,7 @@
 import { Pool } from '../core/pool';
 import { detectFile, baseName } from '../core/detect';
-import { actionDef, cardTargets, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers, NOT_OPENED } from '../core/actions';
+import { actionDef, cardTargets, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers } from '../core/actions';
+import { largestFile } from '../core/limits';
 import type { ActionId, Job, JobResult } from '../core/types';
 import type { SavedJob } from './persist';
 
@@ -11,39 +12,6 @@ import type { SavedJob } from './persist';
 export interface QueueDeps {
   onChange: () => void;
   onDone?: (job: Job) => void;
-}
-
-/** Rough memory ceiling for this device, in MB. Chromium exposes deviceMemory;
-    elsewhere assume 4 GB, which is the low end of what runs a modern browser. */
-function deviceBudgetMb(): number {
-  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const gb = typeof mem === 'number' && mem > 0 ? mem : 4;
-  // leave room for the page, the worker and the encoded output; a decode peaks
-  // around 4 bytes per pixel plus the source and the result
-  return Math.max(128, Math.floor(gb * 1024 * 0.35));
-}
-
-/** Best-effort peak estimate. Deliberately pessimistic for images: 4 bytes per
-    pixel for the bitmap and again for the canvas, plus the source and output. */
-function estimateMb(job: Job): number {
-  const mb = job.size / (1024 * 1024);
-  // read in pieces: a checksum keeps nothing, packing a file as it is keeps only the result
-  if (isHash(job.action)) return 32;
-  const repack = job.det.category === 'archive' && !NOT_OPENED.has(job.det.ext);
-  if (job.action === 'archive:gz' || (job.action === 'archive:zip' && !repack)) return mb * 2 + 40;
-  if (job.det.category === 'image') {
-    // without decoding we cannot know the pixel count; 40x the file size is a
-    // reasonable ceiling for compressed photos and generous for screenshots
-    return mb * 6 + 40;
-  }
-  if (job.det.category === 'pdf') {
-    return job.action === 'pdf:png' || job.action === 'pdf:jpeg' ? mb * 8 + 80 : mb * 3 + 20;
-  }
-  if (job.det.category === 'archive') {
-    // archives may expand; the zip guard also runs inside the engine
-    return mb * 8 + 40;
-  }
-  return mb * 3 + 16;
 }
 
 let seq = 0;
@@ -339,11 +307,10 @@ export class Queue {
     if (carrier && carrier.id !== job.id && !(retrying && carrier.status !== 'running')) return;
 
     // Refuse what this device cannot hold instead of crashing the tab.
-    const budget = deviceBudgetMb();
-    const needMb = estimateMb(job);
-    if (needMb > budget) {
+    const largest = largestFile(job.action, job.det);
+    if (job.size > largest) {
       job.status = 'error';
-      job.error = 'out_of_memory';
+      job.error = `file_too_large:${largest}`;
       job.progress = 0;
       this.deps.onChange();
       return;
