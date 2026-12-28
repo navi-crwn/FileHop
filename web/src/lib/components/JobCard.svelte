@@ -483,7 +483,7 @@
   .thumb[aria-pressed="true"] { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in oklab, var(--amber) 35%, transparent); }
   .thumb[aria-pressed="true"] img { opacity: 1; }
   .thumb .pn { position: absolute; left: 4px; bottom: 4px; min-width: 20px; padding: 1px 5px; border-radius: 6px; font: 600 11px var(--mono); color: var(--text); background: var(--panel); border: 1px solid var(--line-2); }
-  .thumb[aria-pressed="true"] .pn { background: var(--amber); border-color: var(--amber); color: #1a1205; }
+  .thumb[aria-pressed="true"] .pn { background: var(--amber); border-color: var(--amber); color: var(--on-accent); }
   .thumbs-hint { flex-basis: 100%; margin: 0; }
   .wait { margin: 6px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 </style>

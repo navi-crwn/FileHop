@@ -10,5 +10,5 @@ bin
 data
 backups
 start.sh
-compose.local.yml
+compose.local.yml*
 deploy/generated

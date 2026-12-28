@@ -75,19 +75,30 @@ confirm() {
 proceed() { [ "$YES" = 1 ] && return 0; confirm "$1" n; }
 rand_hex() { if have openssl; then openssl rand -hex "$1"; else LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c $(( $1 * 2 )); fi; }
 
-# set_env FILE KEY VALUE: replace "KEY=" or "#KEY=" in place, or append.
+# set_env FILE KEY VALUE: replace "KEY=" or "#KEY=", or append. The new content is built in a
+# temporary file next to FILE (same owner, group and mode) and moved over it, so FILE is never
+# truncated half way: if anything fails, the old file is still there untouched.
+# A value with anything but plain letters goes in double quotes, for a shell, for systemd and for docker compose.
+_ENV_TMP=''
+cleanup_env_tmp() { [ -n "$_ENV_TMP" ] && rm -f "$_ENV_TMP"; _ENV_TMP=''; return 0; }
 set_env() {
-  local f="$1" k="$2" v="$3" tmp
-  case "$v" in *[[:space:]\#\"\$\\]*|'') v="\"$(printf '%s' "$v" | sed 's/[\\"$]/\\&/g')\"" ;; esac
-  tmp="$(mktemp)"
+  local f="$1" k="$2" v="$3"
+  case "$v" in *[!A-Za-z0-9_./:@%+,=-]*|'') v="\"$(printf '%s' "$v" | sed 's/[\\"$`]/\\&/g')\"" ;; esac
+  _ENV_TMP="$(umask 077; mktemp "$f.XXXXXX")" || return 1
+  # cp -p carries over mode and group (and the owner when allowed); its content is replaced next
+  if [ -f "$f" ]; then cp -p "$f" "$_ENV_TMP" 2>/dev/null || chmod 600 "$_ENV_TMP"; fi
   if grep -qE "^#?[[:space:]]*${k}=" "$f" 2>/dev/null; then
-    awk -v k="$k" -v v="$v" 'BEGIN{d=0} { if (!d && $0 ~ "^#?[ \t]*" k "=") { print k "=" v; d=1 } else print }' "$f" >"$tmp"
+    # through the environment: awk -v would take the backslashes out of the value
+    K="$k" V="$v" awk 'BEGIN{d=0; k=ENVIRON["K"]; v=ENVIRON["V"]} { if (!d && $0 ~ "^#?[ \t]*" k "=") { print k "=" v; d=1 } else print }' "$f" >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
   else
-    cat "$f" >"$tmp" 2>/dev/null || true; printf '%s=%s\n' "$k" "$v" >>"$tmp"
+    { cat "$f" 2>/dev/null || true; printf '%s=%s\n' "$k" "$v"; } >"$_ENV_TMP" || { cleanup_env_tmp; return 1; }
   fi
-  cat "$tmp" >"$f"; rm -f "$tmp"
+  mv -f "$_ENV_TMP" "$f" || { cleanup_env_tmp; return 1; }
+  _ENV_TMP=''
 }
-get_env() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed 's/^"//; s/"$//'; }
+# the reverse of set_env; a value in single quotes, written by hand, is taken as it stands. No file yet: no value, and no
+# error, which would end the script without a word.
+get_env() { [ -f "$1" ] || return 0; sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1 | sed -e "s/^'\\(.*\\)'\$/\\1/" -e t -e '/^"/!b' -e 's/^"//; s/"$//; s/\\\(["$`\\]\)/\1/g'; }
 
 port_free() {
   if have lsof; then ! lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
@@ -161,7 +172,7 @@ PURGE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --purge) PURGE=1 ;;
-    -h|--help) say "Usage: ./uninstall.sh [--purge] [--yes] [--dry-run]"; say "  --purge  also delete .env, the database and uploaded files (asks you to type the site name)"; exit 0 ;;
+    -h|--help) say "Usage: ./uninstall.sh [--purge] [--yes] [--dry-run]"; say "  --purge  also delete .env and its copies, the database and its backups (asks you to type the site name)"; exit 0 ;;
     *) bad "Unknown option: $1"; exit 2 ;;
   esac; shift
 done
@@ -169,14 +180,25 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 cd "$SELF_DIR"
 [ -f go.mod ] || die "Run this from the FileHop folder (go.mod not found here)."
 hdr "Uninstalling FileHop from $SELF_DIR"
-DATADIR="$(get_env .env FILEHOP_DATA 2>/dev/null || true)"; DBF="$(get_env .env FILEHOP_DB 2>/dev/null || true)"
-[ -n "$DATADIR" ] || DATADIR="$(dirname "${DBF:-$SELF_DIR/data/x}")"
-case "$DATADIR" in /data) DATADIR="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)" || DATADIR="" ;; esac
+# Where the database is on this computer. In docker the .env has the path inside the container, and the file is in the
+# folder that compose.local.yml mounts there.
+DBF="$(get_env .env FILEHOP_DB || true)"
+if [ -z "$DBF" ]; then if [ -f compose.local.yml ]; then DBF=/data/filehop.db; else DBF=filehop.db; fi; fi   # the server's own defaults
+case "$DBF" in /data/*)
+  MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)" || MNT=''
+  if [ -n "$MNT" ]; then DBF="$MNT/${DBF#/data/}"; elif [ ! -f "$DBF" ]; then
+    if [ -f "$SELF_DIR/data/${DBF#/data/}" ]; then DBF="$SELF_DIR/data/${DBF#/data/}"; else DBF=''; fi
+  fi ;;
+esac
+case "$DBF" in ''|/*) ;; *) DBF="$SELF_DIR/${DBF#./}" ;; esac
+if [ -z "$DBF" ]; then DBSAY="the database (in the data folder of the container; nothing here says which one that is)"
+elif [ -f "$DBF" ]; then DBSAY="$DBF"; else DBSAY="(no database at $DBF)"; fi
 say "  Will remove:     bin/  start.sh  compose.local.yml  deploy/generated/  (and stop the docker container, if there is one)"
 if [ "$PURGE" = 1 ]; then
-  say "  ${R}Will also delete your data:${Z}  .env  backups/  ${DATADIR:-(data folder not found)}"
+  say "  ${R}Will also delete your data:${Z}  .env and its copies  backups/${DBF:+  $DBSAY}"
+  [ -n "$DBF" ] || say "  Will keep:       $DBSAY"
 else
-  say "  Will keep:       .env  ${DATADIR:-the data folder} (database)  backups/   (run with --purge to remove them too)"
+  say "  Will keep:       .env  backups/  $DBSAY   (run with --purge to remove them too)"
 fi
 proceed "Continue?" || { say "Nothing was changed."; exit 0; }
 if [ "$PURGE" = 1 ] && [ "$YES" = 0 ]; then
@@ -189,13 +211,18 @@ rm_() { for p in "$@"; do if [ -e "$p" ] || [ -L "$p" ]; then if [ "$DRY" = 1 ];
 if [ -f compose.local.yml ] && have docker; then
   if [ "$DRY" = 1 ]; then say "   (dry run) docker compose down"; else docker compose -f compose.local.yml down >/dev/null 2>&1 && ok "Stopped the docker container"; fi
 fi
-if have systemctl && systemctl list-unit-files 2>/dev/null | grep -q '^filehop.service'; then
+if have systemctl && systemctl list-unit-files 2>/dev/null | grep '^filehop.service' >/dev/null; then
   warn "A systemd service named filehop is installed. Remove it yourself:  sudo systemctl disable --now filehop && sudo rm /etc/systemd/system/filehop.service && sudo systemctl daemon-reload"
 fi
-rm_ bin start.sh compose.local.yml deploy/generated
+rm_ bin start.sh compose.local.yml compose.local.yml.backup-* deploy/generated
 if [ "$PURGE" = 1 ]; then
-  rm_ .env backups
-  [ -n "$DATADIR" ] && [ "$DATADIR" != "/" ] && [ "$DATADIR" != "$HOME" ] && rm_ "$DATADIR"
+  rm_ .env .env.backup-* backups
+  [ -z "$DBF" ] || rm_ "$DBF" "$DBF-wal" "$DBF-shm"
+  # the folder goes only when nothing else is in it: it may be one that you keep other things in
+  DATADIR="$(dirname "$DBF")"
+  if [ "$DRY" = 0 ] && [ -n "$DBF" ] && [ -d "$DATADIR" ] && [ "$DATADIR" != "$SELF_DIR" ]; then
+    if rmdir "$DATADIR" 2>/dev/null; then ok "Removed $DATADIR"; else say "  $DATADIR stays: there are other files in it."; fi
+  fi
 fi
 hdr "Done"
 if [ "$DRY" = 1 ]; then ok "Dry run finished: nothing was removed"; else ok "FileHop was removed from this folder."; fi

@@ -476,7 +476,7 @@
   /* the four offer buttons: two by two on a phone, Accept / Accept all above Decline / Decline all */
   @media (max-width: 640px) { .offer .srow { display: grid; grid-template-columns: 1fr 1fr; } }
   .sfield { height: var(--hop-ctl-h, 36px); padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line-2); background: var(--bg-2); color: var(--text); font-size: 16px; width: 9rem; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
-  .sfield:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sfield:focus-visible { outline: 2px solid var(--hop-focus); outline-offset: 0; border-color: var(--hop-focus); }
   label { font-size: 13px; font-weight: 600; }
   .label { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .pair { grid-template-columns: auto 1fr; align-items: center; gap: 24px; }

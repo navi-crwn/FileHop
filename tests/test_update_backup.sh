@@ -84,8 +84,10 @@ check "a Docker install with a named volume stops and names the path in .env" "$
 rm "$d/app/compose.local.yml"; run --yes
 check "the same without compose.local.yml: stops with the reason" "$( [ $code -ne 0 ] && ! updated && grep -q ' /data/filehop.db' "$tmp/log" && echo 1 || echo 0)"
 cp "$root/uninstall.sh" "$d/app/"; ( cd "$d/app" && bash ./uninstall.sh --yes --dry-run </dev/null ) >"$tmp/log" 2>&1; code=$?
-check "uninstall.sh there: says that the data folder is not known, and does not end without a word" "$( [ $code -eq 0 ] && grep -q 'Will keep:.*the data folder' "$tmp/log" && echo 1 || echo 0)"
-rm "$d/app/uninstall.sh"; run --yes --no-backup
+check "uninstall.sh there: names the database in the folder that install.sh makes" "$( [ $code -eq 0 ] && grep -qF "$d/app/data/filehop.db" "$tmp/log" && echo 1 || echo 0)"
+mv "$d/app/data" "$d/moved"; ( cd "$d/app" && bash ./uninstall.sh --yes --purge --dry-run </dev/null ) >"$tmp/log" 2>&1; code=$?
+check "and when it is not there either: says that the data folder is not known, and does not end without a word" "$( [ $code -eq 0 ] && grep -q 'Will keep:.*data folder' "$tmp/log" && echo 1 || echo 0)"
+mv "$d/moved" "$d/app/data"; rm "$d/app/uninstall.sh"; run --yes --no-backup
 check "--no-backup goes on there too" "$( [ $code -eq 0 ] && updated && echo 1 || echo 0)"
 
 setup nosetting; : >"$d/app/.env"; echo inthefolder >"$d/app/filehop.db"
@@ -98,9 +100,10 @@ check "the same in Docker, with a relative folder" "$( [ $code -eq 0 ] && update
 # touched. The two pieces are taken out of the script: finding the database, and copying it.
 join() {
   { echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; warn() { echo "$*"; }; die() { echo "$*"; exit 1; }'
-    sed -n 's/^get_env() .*/&/p; /^hub_join_backup() {/,/^}/p' "$root/install.sh"
+    sed -n '/^get_env() /p; /^hub_join_backup() {/,/^}/p' "$root/install.sh"
     echo "APP=FileHop HOP_SLUG=filehop JOINING=1 DRY=0 DIR=$d/app DATA=$d/app/elsewhere"
-    sed -n '/^find_db() {/,/^}/p; /^no_db_yet() /p; /^JOIN_DB=/p' "$root/install.sh"
+    sed -n '/^find_db() {/,/^}/p; /^no_db_yet() /p' "$root/install.sh"
+    echo 'find_db "$DIR"; OLD_DB="$FOUND_DB"'; sed -n '/^JOIN_DB=/p' "$root/install.sh"
     echo 'hub_join_backup; echo went on'; } >"$d/app/join.sh"
   ( cd "$d/app" && PATH="${P:-$tmp/bin:$PATH}" bash join.sh ) >"$tmp/log" 2>&1; code=$?
 }
