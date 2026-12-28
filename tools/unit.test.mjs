@@ -82,6 +82,48 @@ test('SVG is recognised as an image, not as text', async () => {
   assert.equal(d.category, 'image');
 });
 
+test('an SVG that opens with a comment or a DOCTYPE is an SVG, and a page with an SVG in it is not', async () => {
+  const of = (text, name) => detect.detectFile(new File([text], name));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  const doctype = '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">';
+  for (const head of [
+    '<!-- Generator: a drawing program -->\n', doctype, `<?xml version="1.0"?>\n<!-- one -->\n${doctype}\n<!-- two > -->`,
+    '\ufeff<?xml version="1.0"?>', '<!DOCTYPE svg [ <!ENTITY ns "http://example.org/"> <!ENTITY b "x"> ]>\n'
+  ]) {
+    for (const name of ['logo.svg', 'logo.txt', 'logo']) assert.equal((await of(head + svg, name)).label, 'SVG', `${name}: ${head}`);
+  }
+  assert.equal((await of('<svg:svg xmlns:svg="http://www.w3.org/2000/svg"/>', 'a.svg')).label, 'SVG');
+  assert.equal((await of(`<!-- ${'long licence '.repeat(600)} -->${svg}`, 'long.svg')).label, 'SVG');
+  assert.equal((await of(`<!DOCTYPE html><html><body>${svg}</body></html>`, 'page.html')).label, 'HTML');
+  assert.equal((await of(`<?xml version="1.0"?><feed><icon>${svg}</icon></feed>`, 'feed.xml')).label, 'Text');
+});
+
+test('HEIC, AVIF and MP4 are told apart by all their brands', async () => {
+  const of = (...brands) => {
+    const b = Buffer.alloc(16 + (brands.length - 1) * 4 + 8);
+    b.writeUInt32BE(b.length - 8); b.write('ftyp' + brands[0], 4);
+    brands.slice(1).forEach((x, i) => b.write(x, 16 + i * 4));
+    b.write('avifavif', b.length - 8); // after the box: not a brand
+    return detect.detectFile(new File([b], 'a.heic'));
+  };
+  for (const first of ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis']) assert.equal((await of(first, 'mif1')).label, 'HEIC', first);
+  assert.equal((await of('mif1', 'heic', 'heix')).label, 'HEIC');
+  assert.equal((await of('msf1', 'hevc')).label, 'HEIC');
+  assert.equal((await of('avif', 'mif1')).label, 'AVIF');
+  assert.equal((await of('avis', 'msf1')).label, 'AVIF');
+  assert.equal((await of('mif1', 'miaf', 'avif')).label, 'AVIF');
+  for (const first of ['isom', 'mp42', 'qt  ']) assert.equal((await of(first, 'mp41')).label, 'MP4', first);
+});
+
+test('a BigTIFF is named, and gets no picture formats that would fail', async () => {
+  for (const head of ['49492b0008000000', '4d4d002b00080000']) {
+    const d = await detect.detectFile(new File([Buffer.from(head, 'hex'), Buffer.alloc(40)], 'map.tif'));
+    assert.equal(d.label, 'BigTIFF');
+    assert.equal(d.mismatch, false);
+    assert.deepEqual(actions.cardTargets(d.category, d.ext).filter(t => t.startsWith('image:')), []);
+  }
+});
+
 test('a misleading JSON body is still JSON', async () => {
   const json = new TextEncoder().encode('[{"a":1}]');
   const d = await detect.detectFile(new File([json], 'payload.bin'));

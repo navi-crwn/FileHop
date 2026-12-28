@@ -1,9 +1,10 @@
 import { PDFDocument } from 'pdf-lib';
-import type { Detection, JobResult } from '../types';
+import type { Detection, JobResult, Note } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
 import { decodeSvg, makeCanvas, context2d, encodeCanvas } from '../canvas';
 import { decodeHeic, decodeJxl, decodeTiff, encodeJxl, encodeGif, type Pixels } from '../engines';
+import { picturesIn, tiffPages } from '../frames';
 import { findEmbeddedJpegs, jpegOrientation, tiffOrientation, orientationMatrix } from '../raw';
 
 /* Image work runs on canvas and createImageBitmap: the browser's own decoders,
@@ -134,6 +135,7 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
   const mime = MIME[target];
   if (!mime) throw new Error(`unsupported_target:${target}`);
 
+  const pictures = await picturesIn(file, det.mime);
   const { bitmap } = await decode(file, det);
   throwIfAborted(signal);
   onProgress(0.35, 'resize');
@@ -166,22 +168,52 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
     name: `${baseName(file.name)}.${target === 'jpeg' ? 'jpg' : target}`,
     size: blob.size,
     saving: 0,
-    note: [`${w}×${h}`]
+    note: [`${w}×${h}`, ...firstOnly(pictures)]
   };
 }
 
+const firstOnly = (n: number): Note[] => (n > 1 ? [{ key: 'note.first_only', vars: { n } }] : []);
+
 async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   const { file, onProgress, signal, det } = ctx;
-  const { bitmap } = await decode(file, det);
-  throwIfAborted(signal);
-  onProgress(0.4, 'encode');
+  const tiff = det.mime === 'image/tiff' ? new Uint8Array(await file.arrayBuffer()) : null;
+  const pages = tiff ? tiffPages(tiff) : [];
+  const pdf = await PDFDocument.create();
+  let note: Note[];
+  if (tiff && pages.length > 1) {
+    // a scan of several sheets: every one of them, in their order
+    for (const [i, page] of pages.entries()) {
+      throwIfAborted(signal);
+      onProgress(0.05 + (0.8 * i) / pages.length, 'encode');
+      await addPicture(pdf, (await fromPixels(await decodeTiff(tiff, page))).bitmap, false);
+    }
+    note = [{ key: 'job.pages', vars: { n: pages.length } }];
+  } else {
+    const { bitmap } = await decode(file, det);
+    throwIfAborted(signal);
+    onProgress(0.4, 'encode');
+    note = [await addPicture(pdf, bitmap, det.mime === 'image/png'), ...firstOnly(await picturesIn(file, det.mime))];
+  }
+  pdf.setProducer('FileHop');
+  pdf.setCreator('FileHop (processed in the browser)');
+  onProgress(0.85, 'save');
+  const out = await pdf.save();
+  return {
+    blob: new Blob([out as unknown as BlobPart], { type: 'application/pdf' }),
+    name: `${baseName(file.name)}.pdf`,
+    size: out.length,
+    saving: 0,
+    note
+  };
+}
 
+/** One more page with the picture on it. Returns the size the picture has there, in pixels. */
+async function addPicture(pdf: PDFDocument, bitmap: ImageBitmap, png: boolean): Promise<string> {
   // The picture always goes through the canvas, never the file's own bytes: a JPEG put in the PDF as it is
   // keeps its GPS position, camera and thumbnail. The way up that a phone notes in the same place is applied
   // first (decode asks for it), so the picture stands upright and the note can go with the rest.
   // PNG stays PNG, so sharp edges and transparency survive; everything else becomes a JPEG.
   if (bitmap.width === 0) throw new Error('empty_image');
-  const png = det.mime === 'image/png';
   let shrink = 1;
   let canvas: ReturnType<typeof drawTo> | undefined;
   while (!canvas) {
@@ -197,9 +229,8 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   const mime = png ? 'image/png' : 'image/jpeg';
   const blob = await encodeCanvas(canvas, mime, 92);
   if (blob.type !== mime) throw new Error(`encoder_missing:${mime}`);
+  bitmap.close?.();
   const bytes = new Uint8Array(await blob.arrayBuffer());
-
-  const pdf = await PDFDocument.create();
   const img = png ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
   // one page, image fitted to A4 with a 24pt margin, portrait or landscape by aspect
   const A4 = { w: 595.28, h: 841.89 };
@@ -212,16 +243,5 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   const h = img.height * scale;
   const page = pdf.addPage([pageW, pageH]);
   page.drawImage(img, { x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h });
-  pdf.setProducer('FileHop');
-  pdf.setCreator('FileHop (processed in the browser)');
-  onProgress(0.85, 'save');
-  const out = await pdf.save();
-  bitmap.close?.();
-  return {
-    blob: new Blob([out as unknown as BlobPart], { type: 'application/pdf' }),
-    name: `${baseName(file.name)}.pdf`,
-    size: out.length,
-    saving: 0,
-    note: [`${canvas.width}×${canvas.height}`]
-  };
+  return `${canvas.width}×${canvas.height}`;
 }
