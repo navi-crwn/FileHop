@@ -8,7 +8,7 @@
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
-  import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, forgetAccountFiles, unsavedResults } from './lib/store/persist';
+  import { fileOf, snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, forgetAccountFiles, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
   import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
@@ -18,7 +18,7 @@
   import { zipSync } from 'fflate';
   import Announcement from './lib/components/Announcement.svelte';
   import { feedbackUrl, hubBase } from './lib/feedback';
-  import { account, loadAccount, type Who, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
+  import { account, accountMark, loadAccount, type Who, initials, takeAuthError, takeRecheckMark, recheckQuietly } from './lib/account.svelte';
 
   /* The other HOP apps, in family order, with the names and marks the family manifest (hop-assets apps.json)
      gives. Their addresses are never written here: the server reads them from this installation's hub
@@ -116,7 +116,7 @@
   let acctEl = $state<HTMLDetailsElement | undefined>();
 
   const pool = new Pool();
-  const queue = new Queue(pool, { onChange: () => bump(), member: () => (account.ready ? account.signedIn : undefined) });
+  const queue = new Queue(pool, { onChange: () => bump(), member: () => (account.ready ? account.signedIn && accountMark(account.email) : undefined) });
 
   function bump() { version++; }
 
@@ -231,7 +231,7 @@
   // the settings are the browser's, not the tab's: a change in another tab holds here too
   function onStorage(e: StorageEvent) {
     if (e.key === 'filehop-prefs') loadPrefs();
-    if (e.key === MEMBER && e.newValue === null) void recheck(); // another tab saw that the account has signed out
+    if (e.key === MEMBER && e.newValue !== (inUse || null)) void recheck(); // another tab saw a sign-out, or another account
   }
 
   /* The kept list (persist.ts): this tab's own is put back on load and written again within 300 ms of every change;
@@ -246,7 +246,7 @@
     saveTimer = window.setTimeout(async () => {
       saveTimer = undefined;
       const keep = keepQueue;
-      const list = keep ? snapshotJobs(signedOut ? queue.jobs.filter(j => !j.acct) : queue.jobs) : [];
+      const list = keep ? snapshotJobs(inUse === undefined ? queue.jobs : queue.jobs.filter(fileOf(inUse))) : [];
       kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
     }, 300);
   });
@@ -258,8 +258,8 @@
       else if (sendPage) await holdList();
       else {
         let saved = await loadQueue();
-        // files of an account are shown only once it is clear that it has not signed out since
-        if (saved.some(s => s.acct) && (await who) === 'guest') saved = saved.filter(s => !s.acct);
+        // files of an account are shown only once it is clear that it has not signed out since, and that no other is in use
+        if (saved.some(s => s.acct) && (await who) !== 'unknown') saved = saved.filter(fileOf(inUse ?? false));
         const back = queue.restore(saved);
         if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
       }
@@ -287,18 +287,28 @@
   /** The first question to the server on this page, asked once. */
   const askWho = () => (asked ??= loadAccount().then(who => settle(who, false)));
 
-  /* After signing out nothing of the account stays: not its name, not the files added while signed in, not their
-     kept copy. That holds for this page when Back brings it out of the browser's cache, and for every other open tab.
+  /* After signing out, or once another account is in use, nothing of the account stays: not its name, not the files
+     added while signed in, not their kept copy. That holds for this page when Back brings it out of the browser's cache, and for every other open tab.
      Files a guest added stay, and an answer that settles nothing ("unknown") changes nothing. */
-  const MEMBER = 'filehop-member'; // localStorage: an account is in use here; taking it away tells the other tabs
-  let signedOut = $state(false); // the server said so: files of the account are not stored any more
+  const MEMBER = 'filehop-member'; // localStorage: the account in use here (accountMark); a change tells the other tabs
+  let inUse = $state<string | false>(); // the same, as the server said last; false: a guest. Files of any other account are not stored
 
   async function settle(who: Who, wasMember: boolean, cameBack = false): Promise<Who> {
     if (who === 'unknown') return who;
-    signedOut = who === 'guest';
-    for (const j of queue.jobs) j.acct ??= !signedOut;
-    try { if (signedOut) localStorage.removeItem(MEMBER); else localStorage.setItem(MEMBER, '1'); } catch { /* storage blocked: the other tabs ask when they are looked at */ }
-    if (!signedOut) return who;
+    const now = who === 'member' && accountMark(account.email);
+    const same = inUse === now;
+    inUse = now;
+    for (const j of queue.jobs) j.acct ??= now;
+    try { if (now) localStorage.setItem(MEMBER, now); else localStorage.removeItem(MEMBER); } catch { /* storage blocked: the other tabs ask when they are looked at */ }
+    if (now) {
+      if (same) return who;
+      // another account is another person: here a result that was not downloaded goes too
+      const others = queue.jobs.filter(j => !fileOf(now)(j));
+      for (const j of others) queue.remove(j);
+      if (others.length) { bump(); showToast(i18n.t('account.switched')); }
+      await forgetAccountFiles(now);
+      return who;
+    }
     // Leaving with such a result was confirmed already, so a page that came back keeps none.
     const stays = (j: Job) => !cameBack && (j.status === 'running' || unsavedResults([j]) > 0);
     const files = queue.jobs.filter(j => j.acct);
@@ -307,7 +317,7 @@
     bump();
     if (staying && wasMember) showToast(i18n.t('account.signed_out'));
     if (!staying && dash) location.replace(wasMember ? '/' : '/auth/sso?next=%2Fdashboard'); // the dashboard is for an account
-    await forgetAccountFiles();
+    await forgetAccountFiles(false);
     return who;
   }
 

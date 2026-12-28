@@ -129,6 +129,11 @@ func main() {
 			return
 		}
 		if f := strings.SplitN(os.Getenv("STUB_AUTO"), "|", 3); len(f) == 3 {
+			if c, err := r.Cookie("stub_acct"); err == nil { // already signed in at the hub, perhaps as somebody else
+				if g := strings.SplitN(c.Value, "|", 3); len(g) == 3 {
+					f = g
+				}
+			}
 			http.SetCookie(w, &http.Cookie{Name: "stub_acct", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Value: strings.Join(f, "|")})
 			issue(w, r, q.Get("return_to"), q.Get("state"), f[0], f[1], f[2], "active")
 			return

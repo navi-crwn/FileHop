@@ -20,8 +20,8 @@ export interface SavedJob {
   det: Detection;
   action: ActionId;
   opts: Record<string, number | string>;
-  /** added while signed in; gone from here once that account has signed out */
-  acct?: boolean;
+  /** the account it was added in (accountMark); gone from here once that account has signed out or another is in use */
+  acct?: string;
 }
 
 /** Above this the list is not kept: a reload should not fill the disk with copies. */
@@ -34,7 +34,7 @@ export function snapshotJobs(jobs: Job[]): SavedJob[] {
   const out: SavedJob[] = [];
   for (const j of jobs) {
     total += j.size;
-    out.push({ name: j.name, file: j.file, det: { ...j.det }, action: j.action, opts: { ...j.opts }, ...(j.acct ? { acct: true } : {}) });
+    out.push({ name: j.name, file: j.file, det: { ...j.det }, action: j.action, opts: { ...j.opts }, ...(j.acct ? { acct: j.acct } : {}) });
   }
   return total > KEEP_MAX_BYTES ? [] : out;
 }
@@ -213,7 +213,7 @@ let files = 0;
 function signature(jobs: SavedJob[]): string {
   return JSON.stringify(jobs.map(j => {
     if (!fileNo.has(j.file)) fileNo.set(j.file, ++files);
-    return [fileNo.get(j.file), j.name, j.action, j.opts, j.acct === true];
+    return [fileNo.get(j.file), j.name, j.action, j.opts, j.acct ?? ''];
   }));
 }
 
@@ -288,17 +288,22 @@ export function forgetLists(): Promise<void> {
   });
 }
 
-/** Signed out: only what a guest added stays, in this tab's list and in those no open tab owns. A list of another
-    open tab is that tab's to clean: it asks who is signed in as well. */
-export function forgetAccountFiles(): Promise<void> {
+/** May a file be shown and kept while `now` is in use (an accountMark, or false for a guest)? */
+export const fileOf = (now: string | false) => (j: { acct?: string | false }): boolean => !j.acct || j.acct === now;
+
+/** What a guest added stays, and what the account in use added; the rest goes, in this tab's list and in those no
+    open tab owns. A list of another open tab is that tab's to clean: it asks who is signed in as well. */
+export function forgetAccountFiles(now: string | false): Promise<void> {
   return next(async () => {
     if (typeof indexedDB === 'undefined') return;
     try {
       for (const { id } of await lists()) {
+        const others = (v?: Kept) => (v?.jobs ?? []).some(j => j && !fileOf(now)(j));
+        if (!others(await read(id).catch(() => undefined))) continue; // not held for nothing: a new tab may want this list
         const free = id === mine ? () => {} : await own(id);
         if (!free) continue;
         const v = await read(id).catch(() => undefined);
-        const left = (v?.jobs ?? []).filter(j => !j?.acct);
+        const left = (v?.jobs ?? []).filter(j => j && fileOf(now)(j));
         if (v && left.length < v.jobs.length) {
           if (left.length) await tx('readwrite', s => { s.put({ at: v.at, jobs: left } satisfies Kept, PREFIX + id); });
           else await drop(id);

@@ -207,6 +207,7 @@
   "account.hop_id": "HOP ID account",
   "account.sign_out": "Sign out",
   "account.signed_out": "You are signed out. Results you have not downloaded stay in this tab until you close it.",
+  "account.switched": "Another account is signed in now. The files of the account before it are no longer in this list.",
   "account.sign_in": "Sign in",
   "auth.err_expired": "The sign-in took too long or started in another browser. Please try again.",
   "auth.err_invalid": "This sign-in link is not valid any more. Please try again.",

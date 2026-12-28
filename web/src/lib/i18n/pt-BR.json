@@ -207,6 +207,7 @@
   "account.hop_id": "Conta HOP ID",
   "account.sign_out": "Sair",
   "account.signed_out": "Você saiu da conta. Os resultados que você ainda não baixou ficam nesta aba até você fechá-la.",
+  "account.switched": "Agora outra conta está conectada. Os arquivos da conta anterior não estão mais nesta lista.",
   "account.sign_in": "Entrar",
   "auth.err_expired": "O login demorou demais ou foi iniciado em outro navegador. Tente de novo.",
   "auth.err_invalid": "Este link de login não é mais válido. Tente de novo.",
