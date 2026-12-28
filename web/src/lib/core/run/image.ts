@@ -166,7 +166,7 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
     name: `${baseName(file.name)}.${target === 'jpeg' ? 'jpg' : target}`,
     size: blob.size,
     saving: 0,
-    note: `${w}×${h}`
+    note: [`${w}×${h}`]
   };
 }
 
@@ -222,6 +222,6 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
     name: `${baseName(file.name)}.pdf`,
     size: out.length,
     saving: 0,
-    note: `${canvas.width}×${canvas.height}`
+    note: [`${canvas.width}×${canvas.height}`]
   };
 }

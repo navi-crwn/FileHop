@@ -33,15 +33,13 @@ export async function runHash(ctx: RunCtx): Promise<JobResult> {
   const body = `${label}  ${file.name}\n${hex}\n`;
   const bytes = new TextEncoder().encode(body);
   onProgress(1, 'done');
-  const n = file.size;
-  const sizeNote = n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
   return {
     blob: new Blob([bytes as unknown as BlobPart], { type: 'text/plain;charset=utf-8' }),
     name: `${baseName(file.name)}.${algo}.txt`,
     size: bytes.length,
     saving: 0,
     hash: hex,
-    note: `${label} · ${sizeNote}`
+    note: [label]
   };
 }
 

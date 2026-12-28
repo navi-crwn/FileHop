@@ -145,7 +145,7 @@ async function merge(ctx: RunCtx): Promise<JobResult> {
     size: bytes.length,
     saving: 0,
     pages: out.getPageCount(),
-    note: `${files.length} files`
+    note: [{ key: 'note.files', vars: { n: files.length } }]
   };
 }
 
@@ -171,8 +171,7 @@ async function split(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}-pages.zip`,
     size: zipped.length,
     saving: 0,
-    pages: total,
-    note: `${total} files`
+    pages: total
   };
 }
 
@@ -265,7 +264,7 @@ async function rasterize(ctx: RunCtx, mime: string, ext: string): Promise<JobRes
     size: zipped.length,
     saving: 0,
     pages: total,
-    note: `${total} pages at ${smallest}×`
+    note: [`${smallest}×`]
   };
 }
 
@@ -301,6 +300,6 @@ async function meta(ctx: RunCtx): Promise<JobResult> {
     name: `${baseName(file.name)}-info.json`,
     size: json.length,
     saving: 0,
-    note: `${out.pages} pages`
+    pages: out.pages
   };
 }

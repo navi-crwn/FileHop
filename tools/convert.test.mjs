@@ -106,7 +106,7 @@ test('a canvas past the limit of the browser is an error, never an empty picture
   assert.throws(() => canvas.makeCanvas(6000, 4000), /image_too_large/);
   assert.doesNotThrow(() => canvas.makeCanvas(4000, 3000));
   await assert.rejects(convert(photoWithGps(), 'big.jpg', 'image:jpeg'), /image_too_large/);
-  assert.equal((await convert(photoWithGps(), 'big.jpg', 'image:pdf')).res.note, '4800×3200', 'a PDF page gets a smaller picture');
+  assert.equal((await convert(photoWithGps(), 'big.jpg', 'image:pdf')).res.note[0], '4800×3200', 'a PDF page gets a smaller picture');
   fakeCanvas({ w: 17000, h: 400 });
   await assert.rejects(convert(photoWithGps(), 'wide.jpg', 'image:webp'), /image_too_large/, 'WebP would be cut at 16383 pixels');
   assert.equal((await convert(photoWithGps(), 'wide.jpg', 'image:jpeg')).res.name, 'wide.jpg');
@@ -270,7 +270,7 @@ test('JSON over 4 KB is JSON, by its content or by its name', async () => {
   for (const name of ['big.json', 'big.txt', 'big', 'big.geojson']) {
     const { det, res } = await convert(big, name, 'data:csv');
     assert.equal(det.label, 'JSON', name);
-    assert.match(res.note, /^400 rows/);
+    assert.deepEqual(res.note, [{ key: 'note.table', vars: { rows: 400, cols: 5 } }]);
   }
   // the 4 KB may end anywhere: in a string, a number, a word, right after a comma
   for (let cut = 4000; cut < 4100; cut++) assert.ok(detect.startsAsJson(big.slice(0, cut), false), `cut at ${cut}`);

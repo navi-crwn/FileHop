@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { runJob, CanceledError } from '../core/run';
-import type { ActionId, Detection } from '../core/types';
+import type { ActionId, Detection, Note } from '../core/types';
 
 /* One worker, one job at a time. The pool on the main thread decides how many
    of these exist; this file only knows how to convert the file it is given. */
@@ -16,7 +16,7 @@ export interface WorkerJob {
 
 export type WorkerOut =
   | { type: 'progress'; id: string; p: number; note?: string }
-  | { type: 'done'; id: string; name: string; blob: Blob; note?: string; pages?: number; hash?: string; listing?: { name: string; size: number; dir?: boolean }[] }
+  | { type: 'done'; id: string; name: string; blob: Blob; note?: Note[]; pages?: number; hash?: string; listing?: { name: string; size: number; dir?: boolean }[] }
   | { type: 'error'; id: string; message: string; canceled?: boolean };
 
 const ctrl = new Map<string, AbortController>();

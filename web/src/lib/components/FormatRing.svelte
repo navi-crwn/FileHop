@@ -49,7 +49,7 @@
 
 <div class="ring" style="left:{x}px; top:{y}px">
   <div class="ring-core">
-    {count} {count === 1 ? i18n.t('queue.file') : i18n.t('queue.files', { n: count })}
+    {count === 1 ? i18n.t('queue.file') : i18n.t('queue.files', { n: count })}
   </div>
   {#each items as id, i (id)}
     {@const d = actionDef(id)}

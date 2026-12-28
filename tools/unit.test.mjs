@@ -383,10 +383,10 @@ const { compile } = await import('svelte/compiler');
 const { render } = await import('svelte/server');
 const en = JSON.parse(readFileSync(new URL('../web/src/lib/i18n/en.json', import.meta.url), 'utf8'));
 writeFileSync(join(dir, 'i18n-stub.mjs'), `
-export const i18n = { t: (key, vars) => (${JSON.stringify(en)}[key] ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => vars?.[name] ?? '') };
+export const i18n = { locale: 'en', dict: ${JSON.stringify(en)}, t: (key, vars) => (i18n.dict[key] ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => vars?.[name] ?? '') };
 export const actionLabel = (def) => def.labelKey ? i18n.t(def.labelKey) : def.label;
 `);
-writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`; export const fmtLimit = (n) => `${Math.floor(n / 1048576)} MB`;');
+writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`; export const fmtLimit = (n) => `${Math.floor(n / 1048576)} MB`; export const fmtNum = (n, locale) => new Intl.NumberFormat(locale).format(n);');
 writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
 writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
@@ -1394,6 +1394,28 @@ test('a broken PDF and an Office file get plain sentences, and the mismatch badg
   } });
   assert.ok(!body.includes('≠'), 'no cryptic symbol');
   assert.ok(body.includes('The name ends in .TXT, but the file inside is PNG'), 'the card says it in words');
+});
+
+test('the facts on a finished card are in the language of the page', async () => {
+  const done = async (note, extra = {}) => {
+    const { body } = render(JobCard, { props: {
+      job: { id: 'n', file: new File(['a'], 'a.csv'), name: 'a.csv', size: 1, det: await detect.detectFile(new File(['a,b\n1,2\n'], 'a.csv')), action: 'data:json', opts: {}, status: 'done', progress: 1,
+        result: { blob: new Blob(['x']), name: 'a.json', size: 1, saving: 0, note, ...extra } },
+      pdfCount: 0, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {}
+    } });
+    return body.replace(/<!--.*?-->/g, '');
+  };
+  const { i18n } = await import(pathToFileURL(join(dir, 'i18n-stub.mjs')).href);
+  const note = [{ key: 'note.table', vars: { rows: 1234, cols: 6 } }, '800×600'];
+  assert.match(await done(note), />Rows: 1,234, columns: 6<.*>800×600</s);
+  Object.assign(i18n, { locale: 'de', dict: JSON.parse(readFileSync(new URL('../web/src/lib/i18n/de.json', import.meta.url), 'utf8')) });
+  try {
+    const de = await done(note, { pages: 1 });
+    assert.match(de, />Zeilen: 1\.234, Spalten: 6</);
+    assert.match(de, />Seiten: 1</, 'and never "1 Seiten"');
+  } finally {
+    Object.assign(i18n, { locale: 'en', dict: en });
+  }
 });
 
 test('a PDF starts with nothing chosen, Convert all leaves it alone, and no card offers Merge', async () => {

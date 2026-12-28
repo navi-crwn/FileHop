@@ -165,8 +165,7 @@ export async function runArchive(ctx: RunCtx): Promise<JobResult> {
         name: `${stem}-listing.json`,
         size: json.length,
         saving: 0,
-        listing,
-        note: `${entries.length} entries`
+        listing
       };
     }
 
@@ -202,8 +201,7 @@ export async function runArchive(ctx: RunCtx): Promise<JobResult> {
       name: `${stem}-repacked.zip`,
       size: zipped.length,
       saving: 0,
-      listing: entries.map(e => ({ name: e.name, size: e.size, dir: e.dir || undefined })),
-      note: `${Object.keys(tree).length} files`
+      listing: entries.map(e => ({ name: e.name, size: e.size, dir: e.dir || undefined }))
     };
   }
 }

@@ -102,6 +102,15 @@ const used = new Set();
 for (const f of walk(src).filter(u => /\.(ts|svelte)$/.test(u.pathname))) {
   for (const m of readFileSync(f, 'utf8').matchAll(/\bt\(\s*'([a-z0-9_]+\.[a-z0-9_.]*[a-z0-9_])'(?!\s*\+)/gi)) used.add(m[1]);
 }
+// a converter hands its notes over as keys
+for (const f of walk(new URL('lib/core/run/', src))) {
+  const text = readFileSync(f, 'utf8');
+  for (const m of text.matchAll(/key: '([a-z0-9_.]+)'/g)) used.add(m[1]);
+  if (/\bnote: [`'"]/.test(text)) {
+    failed = true;
+    console.error(`✗ ${f.pathname.split('/').pop()}: a note in one language only`);
+  }
+}
 const errSrc = readFileSync(new URL('lib/core/errors.ts', src), 'utf8');
 const codes = errSrc.match(/KNOWN_ERRORS = \[([\s\S]*?)\]/)?.[1] ?? '';
 for (const m of codes.matchAll(/'([a-z0-9_]+)'/g)) used.add(`err.${m[1]}`);
