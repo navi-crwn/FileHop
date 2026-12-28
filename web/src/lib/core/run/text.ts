@@ -1,6 +1,7 @@
 import { marked } from 'marked';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
+import { textOf } from './data';
 import { canceledError, type RunCtx } from '../run';
 
 /* Markup conversion without pandoc. Markdown→HTML through `marked` (MIT),
@@ -121,7 +122,7 @@ ${body}
 
 export async function runText(ctx: RunCtx): Promise<JobResult> {
   const { file, det, action, onProgress, signal } = ctx;
-  const raw = await file.text();
+  const raw = await textOf(file); // UTF-16 too: Windows Notepad and Excel still write it
   if (signal.aborted) throw canceledError();
   onProgress(0.4, 'read');
   const stem = baseName(file.name);

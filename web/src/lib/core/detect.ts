@@ -118,12 +118,17 @@ function isTar(b: Uint8Array): boolean {
 
 const TEXT_EXT = new Set(['csv', 'tsv', 'txt', 'json', 'yaml', 'yml', 'md', 'markdown', 'html', 'htm', 'xml', 'svg', 'log', 'srt', 'vtt', 'js', 'ts', 'css']);
 
+/** how much of a file is read to tell what it is */
+const HEAD = 4096;
+
 function decodeHead(b: Uint8Array): string {
-  return new TextDecoder('utf-8', { fatal: false }).decode(b.subarray(0, Math.min(b.length, 4096)));
+  // UTF-16 with its byte order mark (Excel, Notepad) reads as text too
+  const utf16 = (b[0] === 0xff && b[1] === 0xfe) ? 'utf-16le' : (b[0] === 0xfe && b[1] === 0xff) ? 'utf-16be' : '';
+  return new TextDecoder(utf16 || 'utf-8', { fatal: false }).decode(b.subarray(0, HEAD));
 }
 
 /** Heuristics for text formats: the name decides, the content confirms. */
-function detectText(b: Uint8Array, name: string): Detection | null {
+function detectText(b: Uint8Array, name: string, whole: boolean): Detection | null {
   const ext = extOfName(name);
   const head = decodeHead(b);
   if (head.trimStart().startsWith('<?xml') && /<svg[\s>]/i.test(head)) {
@@ -131,19 +136,9 @@ function detectText(b: Uint8Array, name: string): Detection | null {
   }
   if (/^\s*<svg[\s>]/i.test(head)) return det('image/svg+xml', 'svg', 'image', 'SVG', ext === 'svg');
 
-  const trimmed = head.trimStart();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      JSON.parse(decodeHead(b).length < 4096 ? decodeHead(b) : head);
-      return det('application/json', 'json', 'data', 'JSON', ext === 'json');
-    } catch {
-      /* not JSON, keep going */
-    }
-  }
-  // YAML: the name says so, or the first non-blank lines look like "key: value"
-  if (ext === 'yaml' || ext === 'yml' || looksLikeYaml(head)) {
-    return det('text/yaml', 'yaml', 'data', 'YAML', ext === 'yaml' || ext === 'yml');
-  }
+  // a .json is JSON whatever its size; one that is broken then says "not valid JSON" instead of passing for text
+  if (ext === 'json' || startsAsJson(head, whole)) return det('application/json', 'json', 'data', 'JSON', ext === 'json');
+  if (ext === 'yaml' || ext === 'yml') return det('text/yaml', 'yaml', 'data', 'YAML', true);
   if (ext === 'csv' || ext === 'tsv') {
     const isTsv = ext === 'tsv';
     return det(isTsv ? 'text/tab-separated-values' : 'text/csv', ext, 'data',
@@ -153,6 +148,9 @@ function detectText(b: Uint8Array, name: string): Detection | null {
   if (ext === 'html' || ext === 'htm') return det('text/html', 'html', 'text', 'HTML', true);
   if (ext === 'srt' || ext === 'vtt') return det('text/plain', ext, 'text', ext.toUpperCase(), true);
   if (TEXT_EXT.has(ext)) return det('text/plain', ext, 'text', 'Text', true);
+  // Only now, with no name that says what it is: a Markdown, HTML, CSV or text file with one line like
+  // "Note:" near the top is still what its name says.
+  if (looksLikeYaml(head)) return det('text/yaml', 'yaml', 'data', 'YAML', false);
   if (ext) return null;
   // no extension: sniff for a CSV-ish or prose-ish body
   if (/^[^\n]*,[^\n]*\n/.test(head)) return det('text/csv', 'csv', 'data', 'CSV', true);
@@ -160,6 +158,28 @@ function detectText(b: Uint8Array, name: string): Detection | null {
     return det('text/plain', 'txt', 'text', 'Text', true);
   }
   return null;
+}
+
+/** Is this JSON, or the first part of it? The head is 4 KB; a longer file is cut in the middle of a value, so
+    JSON.parse cannot answer for it. The cut text is read token by token instead: one array or object, still
+    open at the end, with nothing in it that JSON does not have. */
+export function startsAsJson(head: string, whole: boolean): boolean {
+  const text = head.trimStart();
+  if (!/^(\{\s*("|\}|$)|\[)/.test(text)) return false;
+  if (whole) {
+    try { JSON.parse(text); return true; } catch { return false; }
+  }
+  const token = /\s+|[[\]{}:,]|"(?:[^"\\\x00-\x1f]|\\.)*"|-?\d[\d.eE+-]*|true|false|null/gy;
+  let depth = 0;
+  let at = 0;
+  for (let m = token.exec(text); m; m = token.exec(text)) {
+    at = token.lastIndex;
+    if (m[0] === '{' || m[0] === '[') depth++;
+    // closed before the 4 KB were over: more than one value, such as a log with one object per line
+    else if ((m[0] === '}' || m[0] === ']') && --depth === 0) return false;
+  }
+  // what is left is the token the cut went through: a string without its end, or a piece of true/false/null
+  return /^(-?|tr?u?|fa?l?s?|nu?l?|"[^\x00-\x1f]*)$/.test(text.slice(at));
 }
 
 function looksLikeYaml(head: string): boolean {
@@ -207,17 +227,23 @@ function looksLikeXlsx(b: Uint8Array): boolean {
 }
 
 export async function detectFile(file: File): Promise<Detection> {
-  const slice = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  const hexed = hex(slice, 4096);
+  const slice = new Uint8Array(await file.slice(0, HEAD).arrayBuffer());
+  const hexed = hex(slice, HEAD);
   const nameExt = extOfName(file.name);
 
   const raw = detectRaw(slice, hexed, nameExt);
   if (raw) return raw;
 
+  // A workbook with a password is not a ZIP but an encrypted container. It stays a workbook, so the card can
+  // say that it is protected; as an unknown file it got checksums and no explanation.
+  if (XLSX_EXT.has(nameExt) && hexed.startsWith('d0cf11e0a1b11ae1')) {
+    return { mime: XLSX_MIME, ext: 'xlsx', category: 'data', label: 'Excel', mismatch: false, confidence: 'high' };
+  }
+
   for (const sig of SIGS) {
     if (!sig.head) continue;
     const off = sig.off ?? 0;
-    const view = off === 0 ? hexed : hex(slice.subarray(off), 4096);
+    const view = off === 0 ? hexed : hex(slice.subarray(off), HEAD);
     if (matchHead(sig.head, view)) {
       // An Excel workbook is a ZIP: by its name, or by the workbook parts named in its first entries
       if (sig.ext === 'zip' && (XLSX_EXT.has(nameExt) || looksLikeXlsx(slice))) {
@@ -229,6 +255,7 @@ export async function detectFile(file: File): Promise<Detection> {
       const nameExtNormalized = nameExt === 'jpeg' ? 'jpg' : nameExt === 'tif' ? 'tiff' : nameExt;
       const ok = nameExtNormalized === sig.ext || (sig.ext === 'jpg' && nameExt === 'jpeg') ||
         (sig.ext === 'zip' && (nameExt === 'zip' || nameExt === '' || OFFICE_EXT.has(nameExt))) ||
+        (sig.ext === 'gz' && nameExt === 'tgz') ||
         (sig.ext === 'jpg' && (nameExt === 'jfif' || nameExt === 'jpe'));
       return {
         mime: sig.mime, ext: sig.ext, category: sig.category, label: sig.label,
@@ -240,7 +267,7 @@ export async function detectFile(file: File): Promise<Detection> {
     return { mime: 'application/x-tar', ext: 'tar', category: 'archive', label: 'TAR', mismatch: nameExt !== 'tar', confidence: 'high' };
   }
 
-  const text = detectText(slice, file.name);
+  const text = detectText(slice, file.name, file.size <= HEAD);
   if (text) {
     // text bodies are a guess: the name may disagree without being "wrong"
     return { ...text, mismatch: false, confidence: 'low' };

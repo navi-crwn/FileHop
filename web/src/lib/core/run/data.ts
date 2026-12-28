@@ -18,7 +18,7 @@ interface Table {
   raw?: unknown;
 }
 
-async function textOf(file: File): Promise<string> {
+export async function textOf(file: File): Promise<string> {
   // Excel and friends may ship UTF-16 with a BOM; sniff it before defaulting to UTF-8.
   const buf = await file.arrayBuffer();
   const head = new Uint8Array(buf.slice(0, 4));
@@ -111,12 +111,16 @@ function flattenCell(v: unknown): Cell {
   return JSON.stringify(v);
 }
 
+/* A cell that starts with = + - @ (or a tab/CR) gets a leading ' so Excel and Sheets show it as text instead of
+   running it (=HYPERLINK(...) in someone's JSON is not a live link in the CSV). A plus or minus followed by
+   nothing but digits and the signs people write numbers with is a value: -50000, +62 812-3456, -3.5%, 1.2e-7,
+   a lone dash. It can name no function and no cell, so it stays exactly as it was. */
+const FORMULA = /^(?![+-](?:[\d\s.,()%:/$€£¥₹-]|\de[+-]?\d)*$)[=+\-@\t\r]/i;
+
 function toCsv(table: Table, delim: string): string {
   return Papa.unparse(
     { fields: table.headers, data: table.rows.map(r => r.map(c => (c === null ? '' : String(c)))) },
-    // escapeFormulae: a cell that starts with = + - @ (or a tab/CR) gets a leading ' so Excel and Sheets show it
-    // as text instead of running it (=HYPERLINK(...) in someone's JSON is not a live link in the CSV).
-    { delimiter: delim, newline: '\n', escapeFormulae: true }
+    { delimiter: delim, newline: '\n', escapeFormulae: FORMULA }
   ) + '\n';
 }
 
