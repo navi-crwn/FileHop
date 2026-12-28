@@ -70,6 +70,8 @@ export interface Job {
   det: Detection;
   action: ActionId;
   opts: Record<string, number | string>;
+  /** typed for a protected PDF; only ever in this tab's memory, never in `opts` (those are kept after a reload) */
+  password?: string;
   status: JobStatus;
   progress: number;
   result?: JobResult;

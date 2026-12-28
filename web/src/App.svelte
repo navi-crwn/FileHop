@@ -552,8 +552,10 @@
 
   /* --------------------------------------------------- group-level helpers */
 
-  function groupTargets(cat: Category, ext: string): ActionId[] {
-    return cardTargets(cat, ext);
+  /** Every target one of these files offers. The files of a group can differ (a CSV and a JSON), and a
+      target is only set on the files it fits. */
+  function groupTargets(items: Job[]): ActionId[] {
+    return [...new Set(items.flatMap(j => cardTargets(j.det.category, j.det.ext)))];
   }
 
   /* ------------------------------------------------------------- merge */
@@ -770,7 +772,7 @@
                 <h3>{i18n.t('group.' + g.cat)} · {g.items.length}</h3>
                 {#if g.items.length > 1}
                   <div class="chips">
-                    {#each groupTargets(g.cat, g.items[0]?.det.ext ?? '') as t (t)}
+                    {#each groupTargets(g.items) as t (t)}
                       {@const d = actionDef(t)}
                       {#if d}
                         <button
@@ -840,6 +842,7 @@
                   onAgain={(id) => { queue.again(job, id); bump(); }}
                   onOpt={(k, v) => handleOpt(job, k, v)}
                   onRun={() => runOne(job)}
+                  onPassword={(password) => { void queue.unlock(job, password).then(bump); }}
                   onCancel={() => { queue.cancel(job); bump(); }}
                   onRemove={() => removeJob(job)}
                   onDownload={() => downloadOne(job)}
@@ -1175,6 +1178,7 @@
       <ul>
         <li><b>pdf.js</b> 6.5 — Apache-2.0, Mozilla</li>
         <li><b>Foxit standard PDF fonts</b> (via pdf.js) — BSD-3-Clause, PDFium</li>
+        <li><b>OpenJPEG, qcms, PDFium's JBIG2 reader</b> (via pdf.js) — BSD-2-Clause; MIT; BSD-3-Clause and Apache-2.0</li>
         <li><b>pdf-lib</b> 1.17 — MIT</li>
         <li><b>fflate</b> 0.8 — MIT</li>
         <li><b>hash-wasm</b> 4 — MIT</li>

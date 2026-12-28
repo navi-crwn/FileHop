@@ -1,6 +1,6 @@
 import { Pool } from '../core/pool';
 import { detectFile, baseName } from '../core/detect';
-import { actionDef, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers } from '../core/actions';
+import { actionDef, cardTargets, defaultActionFor, defaultOpts, hasTarget, isHash, mergeCarrier, mergeMembers, NOT_OPENED } from '../core/actions';
 import type { ActionId, Job, JobResult } from '../core/types';
 import type { SavedJob } from './persist';
 
@@ -27,6 +27,10 @@ function deviceBudgetMb(): number {
     pixel for the bitmap and again for the canvas, plus the source and output. */
 function estimateMb(job: Job): number {
   const mb = job.size / (1024 * 1024);
+  // read in pieces: a checksum keeps nothing, packing a file as it is keeps only the result
+  if (isHash(job.action)) return 32;
+  const repack = job.det.category === 'archive' && !NOT_OPENED.has(job.det.ext);
+  if (job.action === 'archive:gz' || (job.action === 'archive:zip' && !repack)) return mb * 2 + 40;
   if (job.det.category === 'image') {
     // without decoding we cannot know the pixel count; 40x the file size is a
     // reasonable ceiling for compressed photos and generous for screenshots
@@ -100,7 +104,9 @@ export class Queue {
     const added: Job[] = [];
     for (const s of saved.slice(0, room)) {
       const file = s.file instanceof File ? s.file : new File([s.file], s.name, { type: s.file.type });
-      const action = s.action === 'none' || actionDef(s.action) ? s.action : defaultActionFor(s.det.category, s.det.ext);
+      // a list kept by an older version may name a target that is not offered any more
+      const known = s.action === 'none' || s.action === 'pdf:merge' || cardTargets(s.det.category, s.det.ext).includes(s.action);
+      const action = known ? s.action : defaultActionFor(s.det.category, s.det.ext);
       const job = $state<Job>({
         id: `job-${++seq}-${Date.now().toString(36)}`,
         file,
@@ -209,6 +215,7 @@ export class Queue {
       name: job.name,
       size: job.size,
       det: job.det,
+      password: job.password,
       action,
       opts: defaultOpts(action),
       status: 'queued',
@@ -225,6 +232,13 @@ export class Queue {
     job.opts = { ...job.opts, [key]: value };
     this.resetIfFinished(job);
     this.deps.onChange();
+  }
+
+  /** Open a protected PDF with the password the person typed. It stays in this tab's memory: it is not part of
+      `opts`, which are kept for after a reload. */
+  async unlock(job: Job, password: string): Promise<void> {
+    job.password = password;
+    await this.runOne(job);
   }
 
   /** apply one target to every job of a category */
@@ -245,12 +259,9 @@ export class Queue {
     this.deps.onChange();
   }
 
-  /** a target only applies when it changes the bytes or adds information */
+  /** a target only applies to a file whose card offers it too */
   private isRelevant(job: Job, action: ActionId): boolean {
-    const def = actionDef(action);
-    if (!def) return false;
-    if (isHash(action)) return true;
-    return !(def.ext === job.det.ext && !def.batch && !def.options?.length && def.ext !== 'zip');
+    return action === 'pdf:merge' ? job.det.category === 'pdf' : cardTargets(job.det.category, job.det.ext).includes(action);
   }
 
   private resetIfFinished(job: Job): void {
@@ -350,7 +361,7 @@ export class Queue {
         // a $state proxy cannot cross into a worker; snapshot it to plain data
         det: $state.snapshot(job.det) as Job['det'],
         action,
-        opts: $state.snapshot(job.opts) as Record<string, number | string>
+        opts: { ...($state.snapshot(job.opts) as Record<string, number | string>), ...(job.password ? { password: job.password } : {}) }
       },
       (p) => {
         job.progress = Math.max(job.progress, Math.min(0.999, p));
