@@ -2,6 +2,8 @@
    converter uses, from this origin). Nothing is uploaded. Only the first MAX_THUMBS pages get a picture,
    so a long document cannot fill the memory; the page-range box still reaches every page. */
 
+import { PDF_DATA } from './pdfdata';
+
 export const MAX_THUMBS = 60;
 const WIDTH = 160; // pixels drawn (shown at about 80 CSS pixels, sharp on a phone screen)
 
@@ -16,12 +18,8 @@ export async function pdfThumbs(file: File, signal: AbortSignal, onPage?: (set: 
   const lib = await import('pdfjs-dist');
   lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
   const task = lib.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
-    disableFontFace: true,
-    useSystemFonts: false,
-    standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-    cMapUrl: '/vendor/pdfjs/cmaps/',
-    cMapPacked: true
+    ...PDF_DATA,
+    data: new Uint8Array(await file.arrayBuffer())
   });
   const set: ThumbSet = { total: 0, urls: [] };
   try {
