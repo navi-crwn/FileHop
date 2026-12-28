@@ -207,6 +207,7 @@
   "account.hop_id": "Akun HOP ID",
   "account.sign_out": "Keluar",
   "account.signed_out": "Kamu sudah keluar. Hasil yang belum kamu unduh tetap ada di tab ini sampai tab ditutup.",
+  "account.switched": "Sekarang akun lain yang masuk. File dari akun sebelumnya sudah tidak ada di daftar ini.",
   "account.sign_in": "Masuk",
   "auth.err_expired": "Proses masuk terlalu lama atau dimulai di browser lain. Coba masuk lagi.",
   "auth.err_invalid": "Tautan masuk ini sudah tidak berlaku. Coba masuk lagi.",

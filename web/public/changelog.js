@@ -78,12 +78,12 @@
         var look = function () {
           if (document.hidden) return;
           fetch('/api/v1/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (now) {
-            if (!now.signed_in && !now.stale) location.reload();
+            if (now.signed_in ? now.email !== me.email : !now.stale) location.reload(); // signed out, or another account
           }).catch(function () { /* offline */ });
         };
         addEventListener('focus', look);
         document.addEventListener('visibilitychange', look);
-        addEventListener('storage', function (e) { if (e.key === 'filehop-member' && e.newValue === null) location.reload(); });
+        addEventListener('storage', function (e) { if (e.key === 'filehop-member') { if (e.newValue === null) location.reload(); else look(); } });
         addEventListener('pagehide', function () { root.style.visibility = 'hidden'; });
         addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
       } else if (me.sso) {

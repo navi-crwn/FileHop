@@ -207,6 +207,7 @@
   "account.hop_id": "HOP ID 账户",
   "account.sign_out": "退出登录",
   "account.signed_out": "你已退出登录。尚未下载的结果会保留在此标签页中，直到你将其关闭。",
+  "account.switched": "现在登录的是另一个账号。之前账号的文件已不在此列表中。",
   "account.sign_in": "登录",
   "auth.err_expired": "登录耗时过长，或是在另一个浏览器中开始的。请重试。",
   "auth.err_invalid": "此登录链接已失效。请重试。",

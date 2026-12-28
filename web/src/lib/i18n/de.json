@@ -207,6 +207,7 @@
   "account.hop_id": "HOP-ID-Konto",
   "account.sign_out": "Abmelden",
   "account.signed_out": "Du bist abgemeldet. Ergebnisse, die du noch nicht heruntergeladen hast, bleiben in diesem Tab, bis du ihn schließt.",
+  "account.switched": "Jetzt ist ein anderes Konto angemeldet. Die Dateien des vorherigen Kontos sind nicht mehr in dieser Liste.",
   "account.sign_in": "Anmelden",
   "auth.err_expired": "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Browser begonnen. Bitte versuche es erneut.",
   "auth.err_invalid": "Dieser Anmeldelink ist nicht mehr gültig. Bitte versuche es erneut.",

@@ -114,6 +114,39 @@ const stored = (p) => p.evaluate(() => new Promise((res) => {
   check('a closed tab leaves only the file of the guest', (await files(other)) === 'guest.csv', await files(other));
   await ctx.close();
 }
+{ // another account on the same browser: with the first one signed out at the hub or not, in a new tab and in one still open
+  for (const out of [true, false]) {
+    const how = out ? 'signed out at the hub' : 'account switched';
+    const ctx = await browser.newContext({ locale: 'en-US' });
+    const be = (who) => ctx.addCookies([{ name: 'stub_acct', value: who, domain: new URL(base).hostname, path: '/' }]);
+    const p = await tab(ctx, '/');
+    await add(p, 'guest.csv');
+    await be('u1|Ada Test|ada@example.test');
+    await signIn(p);
+    await add(p, 'mine.csv');
+    const open = await tab(ctx, '/dashboard');
+    await add(open, 'mine.csv');
+    await open.keyboard.press('Control+Enter');
+    await open.waitForSelector('.card.done');
+    const log = await tab(ctx, '/changelog');
+    await p.close();
+    if (out) await ctx.request.get(base + '/auth/sso/logout', { maxRedirects: 0 }); // no page of FileHop is opened
+    await be('u2|Ben Other|ben@example.test');
+    const q = await ctx.newPage();
+    await signIn(q);
+    check(`${how}, then another account: only the file of the guest`, (await files(q)) === 'guest.csv' && /Ben/.test(await shown(q)), `${q.url()} ${await files(q)}`);
+    for (const [name, t] of [['the open dashboard', open], ['the open changelog', log]]) {
+      await t.waitForTimeout(600);
+      const text = await shown(t);
+      check(`${how}, ${name}: the new account, nothing of the one before`, /Ben/.test(text) && !MINE.test(text), text.match(MINE)?.[0] ?? '');
+    }
+    check(`${how}: nothing of the one before is kept`, (await stored(q)) === 'guest.csv', await stored(q));
+    await add(q, 'bens.csv');
+    await q.reload(); await q.waitForTimeout(900);
+    check(`${how}: the new account keeps its own list after a reload`, (await files(q)) === 'guest.csv,bens.csv', await files(q));
+    await ctx.close();
+  }
+}
 { // no answer about the account is not a sign-out
   const ctx = await browser.newContext({ locale: 'en-US' });
   const p = await tab(ctx, '/');

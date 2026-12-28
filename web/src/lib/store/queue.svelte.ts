@@ -12,8 +12,8 @@ import type { SavedJob } from './persist';
 export interface QueueDeps {
   onChange: () => void;
   onDone?: (job: Job) => void;
-  /** is the person signed in? undefined while the server has not answered */
-  member?: () => boolean | undefined;
+  /** the account in use (accountMark), false for a guest, undefined while the server has not answered */
+  member?: () => string | false | undefined;
 }
 
 let seq = 0;
@@ -91,7 +91,7 @@ export class Queue {
         det: s.det,
         action,
         opts: action === s.action ? { ...defaultOpts(action), ...s.opts } : defaultOpts(action),
-        acct: s.acct === true,
+        acct: s.acct || false,
         status: 'queued',
         progress: 0
       });

@@ -207,6 +207,7 @@
   "account.hop_id": "Compte HOP ID",
   "account.sign_out": "Se déconnecter",
   "account.signed_out": "La session est fermée. Les résultats non téléchargés restent dans cet onglet jusqu’à sa fermeture.",
+  "account.switched": "Un autre compte est maintenant connecté. Les fichiers du compte précédent ne sont plus dans cette liste.",
   "account.sign_in": "Se connecter",
   "auth.err_expired": "La connexion a pris trop de temps ou a commencé dans un autre navigateur. Réessayez.",
   "auth.err_invalid": "Ce lien de connexion n’est plus valide. Réessayez.",

@@ -207,6 +207,7 @@
   "account.hop_id": "Cuenta HOP ID",
   "account.sign_out": "Cerrar sesión",
   "account.signed_out": "Has cerrado sesión. Los resultados que no has descargado siguen en esta pestaña hasta que la cierres.",
+  "account.switched": "Ahora hay otra cuenta con la sesión iniciada. Los archivos de la cuenta anterior ya no están en esta lista.",
   "account.sign_in": "Iniciar sesión",
   "auth.err_expired": "El inicio de sesión tardó demasiado o empezó en otro navegador. Inténtalo de nuevo.",
   "auth.err_invalid": "Este enlace de inicio de sesión ya no es válido. Inténtalo de nuevo.",

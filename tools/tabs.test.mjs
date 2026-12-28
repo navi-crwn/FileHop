@@ -252,7 +252,7 @@ test('back from the back/forward cache: the tab has its list again, also when an
 });
 
 test('signed out: what the account added goes from this list and from lists without a tab, what a guest added stays', async () => {
-  const mine = (name) => ({ ...job(name), acct: true });
+  const mine = (name) => ({ ...job(name), acct: 'a1' });
   const closed = await page(), only = await page(), here = await page(), other = await page();
   for (const p of [closed, only, here, other]) await p.loadQueue();
   await closed.saveQueue([job('guest1.png'), mine('mine1.png')]);
@@ -261,10 +261,25 @@ test('signed out: what the account added goes from this list and from lists with
   await other.saveQueue([mine('mine4.png')]);
   await closed.leave(); await only.leave();
   const at = [...store.values()].find((v) => v.jobs[0].name === 'guest1.png').at;
-  await here.forgetAccountFiles();
+  await here.forgetAccountFiles(false);
   assert.deepEqual(stored(), [['guest1.png'], ['guest3.png'], ['mine4.png']], 'the list of an open tab is that tab\'s to clean');
   assert.equal([...store.values()].find((v) => v.jobs[0].name === 'guest1.png').at, at, 'its seven days do not start again');
   assert.equal((await (await page({ session: closed.session })).loadQueue())[0].acct, undefined);
+});
+
+test('another account: its files and those of a guest stay, those of the account before go', async () => {
+  const of = (acct, name) => ({ ...job(name), acct });
+  const closed = await page(), here = await page();
+  for (const p of [closed, here]) await p.loadQueue();
+  await closed.saveQueue([of('a1', 'one.png'), job('guest.png'), of('a2', 'two.png')]);
+  await here.saveQueue([of('a1', 'one-here.png')]);
+  await closed.leave();
+  await here.forgetAccountFiles('a2');
+  assert.deepEqual(stored(), [['guest.png', 'two.png']]);
+  await here.forgetAccountFiles('a2');
+  assert.deepEqual(stored(), [['guest.png', 'two.png']]);
+  assert.deepEqual([undefined, false, 'a1', 'a2'].map(acct => here.fileOf('a2')({ acct })), [true, true, false, true]);
+  assert.deepEqual([undefined, false, 'a1'].map(acct => here.fileOf(false)({ acct })), [true, true, false]);
 });
 
 test('storage that is refused (some private windows) keeps nothing and breaks nothing', async () => {
