@@ -176,6 +176,47 @@ test('a simulated transfer never has more than a window in flight', () => {
 
 // ------------------------------------------------------------ hash
 
+// The receiving worker itself, with a clock that stands still: every chunk of a window arrives within the 100 ms
+// in which progress is reported only once. The sender waits for an ack after WINDOW bytes, so a worker that says
+// nothing more than "16 KB written" leaves both devices waiting for good (a fast device, or one that was busy).
+test('a whole window written at once is still reported, in every store', async () => {
+  const js = ts.transpileModule(readFileSync(new URL('../web/src/lib/send/recv.worker.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+  writeFileSync(join(dir, 'recv.mjs'), js.replace("from './pure'", "from './pure.mjs'").replace("from 'hash-wasm'", `from '${import.meta.resolve('hash-wasm')}'`));
+  const said = [];
+  const realNow = performance.now;
+  globalThis.self = { postMessage: (m) => said.push(m) };
+  performance.now = () => 1000;
+  try {
+    await import('file://' + join(dir, 'recv.mjs').replace(/\\/g, '/'));
+    const until = async (t) => { for (let i = 0; i < 500 && !said.some((m) => m.t === t); i++) await new Promise((r) => setTimeout(r, 2)); };
+    const size = 40 * MiB;
+    const disk = { written: 0, async write(c) { this.written += c.data.length; }, async close() {}, async abort() {} };
+    for (const store of ['blob', 'fs']) {
+      said.length = 0;
+      const handle = store === 'fs' ? { createWritable: async () => disk } : undefined;
+      self.onmessage({ data: { t: 'open', id: 'a', size, store: store === 'fs' ? 'auto' : 'blob', page: 'x', handle } });
+      await until('ready');
+      assert.equal(said.at(-1).store, store);
+      // the sender's side of it: never more than a window without an ack
+      let sent = 0, acked = 0, seen = 0;
+      for (let idle = 0; sent < size && idle < 50;) {
+        while (sent < size && P.gate(sent, acked, 0) === 'go') { self.onmessage({ data: { t: 'chunk', buf: new ArrayBuffer(P.CHUNK) } }); sent += P.CHUNK; idle = 0; }
+        await new Promise((r) => setTimeout(r, 1));
+        idle++;
+        for (; seen < said.length; seen++) if (said[seen].t === 'written' && P.ackDue(said[seen].n, acked)) acked = said[seen].n;
+      }
+      assert.equal(sent, size, `${store}: the sender got stuck after ${sent / MiB} MiB, last ack at ${acked / MiB} MiB`);
+      self.onmessage({ data: { t: 'finish' } });
+      await until('done');
+      assert.equal(said.at(-1).n, size);
+      assert.ok(said.filter((m) => m.t === 'written').length < 20, 'progress is still not reported for every chunk');
+    }
+  } finally {
+    performance.now = realNow;
+    delete globalThis.self;
+  }
+});
+
 test('incremental SHA-256 matches known vectors', async () => {
   const hex = (u) => Buffer.from(u).toString('hex');
   let h = await createSHA256();

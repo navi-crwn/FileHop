@@ -4,6 +4,10 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ## [Unreleased]
 
+### Fixed
+
+- **Send, transfers that stopped halfway.** A transfer to a fast device could stop for good after about 16 MB, with both screens still showing it as running. It happened when the receiving device stored a lot at once and did not report it, so the sending device kept waiting. The receiving device now always reports what it has stored. Reason: both devices were waiting for each other.
+
 ## [1.5.0] - 2026-12-27 - Excel workbooks, iPhone photos and camera RAW files
 
 FileHop now converts Excel workbooks, iPhone photos (HEIC), JPEG XL and camera RAW files, shows page pictures when you pick PDF pages, and keeps your list after a reload.
