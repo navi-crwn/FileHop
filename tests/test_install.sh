@@ -136,10 +136,12 @@ mkdir "$tmp/home"; echo x >"$tmp/home/filehop.db"; echo "FILEHOP_DB=$tmp/home/fi
 check "the home folder is never removed, also when nothing else is in it" "$([ -d "$tmp/home" ] && [ ! -e "$tmp/home/filehop.db" ] && echo 1 || echo 0)"
 
 # folders with a space: a printed command is one that can be copied
-fresh; mkdir "$tmp/my disk"; mv "$tmp/app" "$tmp/my apps"; ln -s "my apps" "$tmp/app"
-(cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" PHP_BIN=php bash ./install.sh --yes --no-star --hub existing --hub-dir "$tmp/hub" --port 18931 --data "$tmp/my disk" --run systemd </dev/null) >"$tmp/log" 2>&1; rc=$?
+fresh; mkdir "$tmp/my disk"; mv "$tmp/app" "$tmp/my apps"; ln -s "my apps" "$tmp/app"; mv "$tmp/hub" "$tmp/my hub"
+(cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" PHP_BIN=php bash ./install.sh --yes --no-star --hub existing --hub-dir "$tmp/my hub" --port 18931 --data "$tmp/my disk" --run systemd </dev/null) >"$tmp/log" 2>&1; rc=$?
 line="$(sed -n 's/^ *\(sudo cp .*\.service\) .*/\1/p' "$tmp/log")"
 check "with a space in the folder: the printed copy command names one file" "$([ "$rc" = 0 ] && eval "set -- $line" && [ $# = 3 ] && [ -f "$3" ] && echo 1 || echo 0)"
+line="$(sed -n 's/^ *Start the hub and every app: *\(.*start-all\.sh\) .*/\1/p' "$tmp/log")"
+check "and the line that starts the hub names one file" "$(eval "set -- $line" && [ "$#$1" = "1$tmp/my hub/start-all.sh" ] && echo 1 || echo 0)"
 check "and the service starts one program" "$(is grep -qx "ExecStart=\"$tmp/my apps/bin/filehop\"" "$tmp/my apps/deploy/generated/filehop.service")"
 (cd "$tmp/my apps" && env -i HOME="$tmp" PATH="$tmp/bin:$PATH" PHP_BIN=php bash ./install.sh --yes --no-star --run foreground </dev/null) >"$tmp/log" 2>&1
 line="$(sed -n 's/^ *Start it: *\(cd .*\) && .*/\1/p' "$tmp/log")"
