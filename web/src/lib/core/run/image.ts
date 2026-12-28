@@ -122,6 +122,9 @@ const MIME: Record<string, string> = {
   jxl: 'image/jxl'
 };
 
+/** The longest side a format can store. A browser asked for more cuts the picture off without a word. */
+const MAX_SIDE: Record<string, number> = { webp: 16383, jpeg: 65535, gif: 65535 };
+
 export async function runImage(ctx: RunCtx): Promise<JobResult> {
   const { file, action, opts, onProgress, signal, det } = ctx;
   const target = action.slice('image:'.length);
@@ -142,6 +145,7 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
 
   const maxW = typeof opts.width === 'number' ? opts.width : undefined;
   const [w, h] = targetSize(bitmap.width, bitmap.height, maxW);
+  if (Math.max(w, h) > (MAX_SIDE[target] ?? Infinity)) throw new Error('image_too_large');
   // JPEG cannot carry alpha: flatten onto white so a transparent PNG does not turn black
   const canvas = drawTo(bitmap, w, h, target === 'jpeg' ? '#ffffff' : undefined);
   throwIfAborted(signal);
@@ -176,24 +180,19 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   throwIfAborted(signal);
   onProgress(0.4, 'encode');
 
-  // pdf-lib embeds JPEG and PNG byte for byte; anything else goes through JPEG.
-  let bytes: Uint8Array;
-  let kind: 'jpg' | 'png';
+  // The picture always goes through the canvas, never the file's own bytes: a JPEG put in the PDF as it is
+  // keeps its GPS position, camera and thumbnail, and lies on its side when the phone wrote only a rotation tag.
+  // PNG stays PNG, so sharp edges and transparency survive; everything else becomes a JPEG.
   if (bitmap.width === 0) throw new Error('empty_image');
-  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
-  const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
-  if (isJpeg || isPng) {
-    bytes = new Uint8Array(await file.arrayBuffer());
-    kind = isJpeg ? 'jpg' : 'png';
-  } else {
-    const canvas = drawTo(bitmap, bitmap.width, bitmap.height, '#ffffff');
-    const blob = await encodeCanvas(canvas, 'image/jpeg', 90);
-    bytes = new Uint8Array(await blob.arrayBuffer());
-    kind = 'jpg';
-  }
+  const png = det.mime === 'image/png';
+  const canvas = drawTo(bitmap, bitmap.width, bitmap.height, png ? undefined : '#ffffff');
+  const mime = png ? 'image/png' : 'image/jpeg';
+  const blob = await encodeCanvas(canvas, mime, 92);
+  if (blob.type !== mime) throw new Error(`encoder_missing:${mime}`);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
 
   const pdf = await PDFDocument.create();
-  const img = kind === 'jpg' ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+  const img = png ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
   // one page, image fitted to A4 with a 24pt margin, portrait or landscape by aspect
   const A4 = { w: 595.28, h: 841.89 };
   const landscape = img.width > img.height;

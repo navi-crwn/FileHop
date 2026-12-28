@@ -46,12 +46,30 @@ export async function decodeSvg(file: File): Promise<Decoded> {
   }
 }
 
-export function makeCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
+function newCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c;
+}
+
+/** A canvas past the browser's limit (each has its own: iPhones stop at 16 megapixels) reports no error. It
+    takes every drawing and stays empty, and the result was a black or blank picture. So a large one is tried
+    first: one dot in, one dot back. */
+export function makeCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
+  const canvas = newCanvas(w, h);
+  if (w * h > 16_000_000 || w > 8192 || h > 8192) {
+    let works = false;
+    try {
+      const ctx = context2d(canvas);
+      ctx.fillRect(w - 1, h - 1, 1, 1);
+      works = ctx.getImageData(w - 1, h - 1, 1, 1).data[3] > 0;
+      ctx.clearRect(w - 1, h - 1, 1, 1);
+    } catch { /* no context, or nothing to read: the same answer */ }
+    if (!works) throw new Error('image_too_large');
+  }
+  return canvas;
 }
 
 export function context2d(canvas: OffscreenCanvas | HTMLCanvasElement) {

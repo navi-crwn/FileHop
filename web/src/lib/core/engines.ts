@@ -87,7 +87,7 @@ export async function decodeJxl(bytes: Uint8Array): Promise<Pixels> {
   return out;
 }
 
-export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array> {
+function loadJxlEncoder(): Promise<JxlEncoder> {
   jxlEnc ??= (async () => {
     const { default: factory } = await import('@jsquash/jxl/codec/enc/jxl_enc.js');
     return (await (factory as (o: object) => Promise<JxlEncoder>)({
@@ -96,12 +96,28 @@ export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array
     })) as JxlEncoder;
   })();
   jxlEnc.catch(() => { jxlEnc = undefined; });
-  const mod = await jxlEnc;
+  return jxlEnc;
+}
+
+export async function encodeJxl(px: Pixels, quality: number): Promise<Uint8Array> {
   const { defaultOptions } = await import('@jsquash/jxl/meta.js');
-  const lossless = quality >= 100;
-  const view = mod.encode(px.data, px.width, px.height, { ...defaultOptions, quality, lossless });
-  if (!view) throw new Error('encoder_missing:image/jxl');
-  return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+  const options = { ...defaultOptions, quality, lossless: quality >= 100 };
+  // The encoder may use 2 GB at most. At its normal effort a drawing of 12 megapixels already needs more, at
+  // effort 3 there is room for about 20 megapixels (the file gets a little larger).
+  const efforts = px.width * px.height > 12_500_000 ? [3] : [defaultOptions.effort, 3];
+  let failure: unknown;
+  for (const effort of efforts) {
+    const mod = await loadJxlEncoder();
+    try {
+      const view = mod.encode(px.data, px.width, px.height, { ...options, effort });
+      if (!view) throw new Error('no output');
+      return new Uint8Array(view.buffer, view.byteOffset, view.byteLength).slice();
+    } catch (e) {
+      failure = e;
+      jxlEnc = undefined; // a stopped encoder is broken: the next picture would fail in it as well
+    }
+  }
+  throw new Error(`out_of_memory:out of memory (${(failure as Error)?.message ?? failure})`);
 }
 
 /* ---- GIF, write only (gifenc, MIT). One frame, 256 colours. ---- */
