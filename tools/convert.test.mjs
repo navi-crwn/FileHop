@@ -18,7 +18,7 @@ const here = new URL('.', import.meta.url).pathname;
 const dir = mkdtempSync(join(here, '.convert-test-'));
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 
-for (const rel of ['raw', 'features', 'actions', 'detect', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
+for (const rel of ['raw', 'features', 'actions', 'detect', 'zip', 'limits', 'pages', 'canvas', 'pdfdata', 'errors', 'run/data', 'run/html', 'run/text', 'run/archive', 'run/pdf', 'run/image']) {
   const src = readFileSync(join(here, '../web/src/lib/core', `${rel}.ts`), 'utf8');
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   writeFileSync(join(dir, rel.replace('run/', '') + '.mjs'), js.replace(/from '\.\.?\/(\w+)'/g, "from './$1.mjs'"));
@@ -287,9 +287,76 @@ test('an Excel workbook with a password says so', async () => {
 test('HTML to Markdown keeps code samples, tables and lists', async () => {
   const md = async html => (await convert(html, 'a.html', 'text:md')).text;
   assert.equal(await md('<pre><code class="x">if <b>a</b>:\n    b = 1 &lt; 2\n\n\n    return</code></pre>'), '```\nif a:\n    b = 1 < 2\n\n\n    return\n```\n');
-  assert.equal(await md('<p>one\ntwo <code>x  y</code> and <code>&lt;div&gt;</code> &amp;lt; &#99999999;</p>'), 'one\ntwo `x y` and `<div>` &lt; &#99999999;\n');
+  assert.equal(await md('<p>one\ntwo <code>x  y</code> and <code>&lt;div&gt;</code> &amp;lt; &#99999999;</p>'), 'one two `x y` and `<div>` &amp;lt; &amp;#99999999;\n');
   assert.equal(await md('<table><tr><th>A</th><th>B|C</th></tr><tr><td>1</td><td><b>2</b></td></tr><tr><td>3</td></tr></table>'), '| A | B\\|C |\n| --- | --- |\n| 1 | **2** |\n| 3 |  |\n');
   assert.equal(await md('<ul><li>A</li><li>B<ol><li>one</li><li>two</li></ol></li></ul>'), '- A\n- B\n  1. one\n  2. two\n');
+});
+
+test('HTML to Markdown: an indented page gives no code blocks, and what is text stays text', async () => {
+  const md = async html => (await convert(html, 'a.html', 'text:md')).text;
+  const page = `<!doctype html>
+<html>
+    <head><title>Caf&eacute;</title><style>p { color: red }</style></head>
+    <body>
+        <div class="card">
+            <h1>
+                Caf&eacute; &amp; Bar
+            </h1>
+            <p>
+                The first line,
+                <strong>bold</strong> and
+                <a href="/menu (new).html">the menu</a>.
+            </p>
+            <ul>
+                <li>
+                    Tea
+                </li>
+                <li>
+                    <p>Coffee</p>
+                    <ol start="3"><li>black<li>white</ol>
+                </li>
+            </ul>
+        </div>
+    </body>
+</html>`;
+  const out = await md(page);
+  assert.equal(out, '# Café & Bar\n\nThe first line, **bold** and [the menu](</menu (new).html>).\n\n- Tea\n- Coffee\n  3. black\n  4. white\n');
+  // the way back: the same page again, and no <pre> that was not there
+  const back = (await convert(out, 'a.md', 'text:html')).text;
+  assert.match(back, /<h1>Café &amp; Bar<\/h1>/);
+  assert.ok(!/<pre>/.test(back));
+  // text that only looks like markup
+  assert.equal(await md('<p>Write &lt;script&gt; or &amp;copy; or *this* or 2 * 3 or snake_case</p>'), 'Write \\<script> or &amp;copy; or \\*this\\* or 2 * 3 or snake_case\n');
+  assert.equal(await md('<p># no heading</p><p>1. no list</p><p>- no list</p><p>-5 degrees</p>'), '\\# no heading\n\n1\\. no list\n\n\\- no list\n\n-5 degrees\n');
+  assert.ok(!/<script>/.test((await convert(await md('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>'), 'a.md', 'text:html')).text), 'the text of a page never becomes a script');
+  // entities: named, old ones without a semicolon, Windows numbers, unknown ones
+  assert.equal(await md('<p>&Uuml;ber &euro;5 &copy 2020 &#146;s &hellip; &Omega; &nosuch;</p>'), 'Über €5 © 2020 ’s … Ω &amp;nosuch;\n');
+  // a break is a break, two make a paragraph; 10² stays 10²
+  assert.equal(await md('<p>one<br>two<br><br>three</p>'), 'one  \ntwo\n\nthree\n');
+  assert.equal(await md('10<sup>2</sup>'), '10<sup>2</sup>\n');
+  // a mark where Markdown would not see one
+  assert.equal(await md('<p>x<b>(y)</b>z</p>'), 'x<strong>(y)</strong>z\n');
+  // cells over two rows or columns keep the others in their column
+  assert.equal(await md('<table><tr><th>a<th>b<th>c<tr><td rowspan=2>1<td colspan=2>2<tr><td>3<td>4</table>'), '| a | b | c |\n| --- | --- | --- |\n| 1 | 2 |  |\n|  | 3 | 4 |\n');
+  // a link that runs a script is only its words
+  assert.equal(await md('<a href=" java\nscript:alert(1)">go</a>'), 'go\n');
+  // code keeps its language
+  assert.equal(await md('<pre>\n<code class="language-js">a\n  b</code></pre>'), '```js\na\n  b\n```\n');
+});
+
+test('HTML to plain text reads the page the same way', async () => {
+  const txt = async html => (await convert(html, 'a.html', 'text:txt')).text;
+  assert.equal(await txt('<body>\n    <h1>\n      Caf&eacute;\n    </h1>\n    <p>\n      one\n      two<br>three</p>\n    <ol><li>A</li><li>B</li></ol>\n    <table><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>'),
+    'Café\n\none two\nthree\n\n1. A\n2. B\n\n1\t2\n3\t4\n');
+});
+
+test('odd HTML is read in reasonable time and loses no words', async () => {
+  const md = async html => (await convert(html, 'a.html', 'text:md')).text;
+  for (const html of ['<div>'.repeat(50_000) + 'x', '<ul><li>'.repeat(50_000) + 'x', '<'.repeat(200_000) + ' x', `<p>${'<span> a </span>'.repeat(100_000)}x`, `<p>${'<br>'.repeat(100_000)}x`, `<table>${'<tr><td rowspan=9999 colspan=9999>a<td>b'.repeat(300)}</table>x`]) {
+    const t = performance.now();
+    assert.match(await md(html), /x\n$/);
+    assert.ok(performance.now() - t < 6000, `${html.slice(0, 20)}: ${Math.round(performance.now() - t)} ms`);
+  }
 });
 
 test('a UTF-16 text file is read as text', async () => {
