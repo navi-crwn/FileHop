@@ -18,7 +18,7 @@ const MAX_RATIO = 250;                // beyond this, treat it as a bomb
 const RATIO_FLOOR = 32 * 1024 * 1024; // …but only once it is big enough to matter
 
 export class ArchiveLimitError extends Error {
-  constructor(kind: 'too_big' | 'ratio' | 'bad_zip' | 'unsafe_path' | 'damaged') {
+  constructor(kind: 'too_big' | 'ratio' | 'bad_zip' | 'unsafe_path' | 'damaged' | 'encrypted') {
     super(`archive_${kind}`);
     this.name = 'ArchiveLimitError';
   }
@@ -34,7 +34,7 @@ export function assertSafeName(name: string): string {
 }
 
 /** What a ZIP says it will expand to, read from the end-of-central-directory. */
-export function zipDeclaredSize(buf: Uint8Array): { entries: number; total: number; largest: number } {
+export function zipDeclaredSize(buf: Uint8Array): { entries: number; total: number; largest: number; encrypted?: boolean } {
   // scan backwards for the EOCD signature 0x06054b50, within the last 64 KB + 22
   const maxScan = Math.min(buf.length, 65_557);
   for (let i = buf.length - 22; i >= buf.length - maxScan && i >= 0; i--) {
@@ -50,11 +50,13 @@ export function zipDeclaredSize(buf: Uint8Array): { entries: number; total: numb
       }
       let total = 0;
       let largest = 0;
+      let encrypted = false;
       let p = cdOffset;
       for (let n = 0; n < entries; n++) {
         if (p + 46 > buf.length) break;
         if (!(buf[p] === 0x50 && buf[p + 1] === 0x4b && buf[p + 2] === 0x01 && buf[p + 3] === 0x02)) break;
         const cv = new DataView(buf.buffer, buf.byteOffset + p, 46);
+        if (cv.getUint16(8, true) & 1) encrypted = true; // this entry needs a password
         const uncompressed = cv.getUint32(24, true);
         total += uncompressed;
         if (uncompressed > largest) largest = uncompressed;
@@ -63,7 +65,7 @@ export function zipDeclaredSize(buf: Uint8Array): { entries: number; total: numb
         const commentLen = cv.getUint16(32, true);
         p += 46 + nameLen + extraLen + commentLen;
       }
-      return { entries, total, largest };
+      return { entries, total, largest, encrypted };
     }
   }
   throw new ArchiveLimitError('bad_zip');
@@ -79,9 +81,9 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-/** CRC-32 as ZIP stores it. */
-export function crc32(data: Uint8Array): number {
-  let c = 0xffffffff;
+/** CRC-32 as ZIP and GZIP store it; `before` is the result for the bytes that came first. */
+export function crc32(data: Uint8Array, before = 0): number {
+  let c = before ^ 0xffffffff;
   for (let i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -135,31 +137,67 @@ export function checkActual(total: number, largest: number, compressed: number, 
   checkLimits(total, compressed, largest, entries);
 }
 
-/** ustar reader: fixed 512-byte headers, size in octal, two zero blocks to end. */
+/** The records of a pax header, "27 path=some/long/name\n": the two that change how the next entry reads. */
+function readPax(data: Uint8Array): { path?: string; size?: number } {
+  const dec = new TextDecoder();
+  const out: { path?: string; size?: number } = {};
+  let p = 0;
+  while (p < data.length) {
+    const space = data.indexOf(0x20, p);
+    const len = space < 0 ? 0 : parseInt(dec.decode(data.subarray(p, space)), 10);
+    if (!(len > 0)) break;
+    const [key, ...value] = dec.decode(data.subarray(space + 1, p + len - 1)).split('=');
+    if (key === 'path') out.path = value.join('=');
+    if (key === 'size') out.size = parseInt(value.join('='), 10) || 0;
+    p += len;
+  }
+  return out;
+}
+
+/** ustar reader: fixed 512-byte headers, size in octal, two zero blocks to end. Names over 100 characters come
+    in an entry of their own before the file: GNU tar writes type L, macOS, git and Python write a pax header (x). */
 export function readTar(buf: Uint8Array): Entry[] {
   const out: Entry[] = [];
   const dec = new TextDecoder();
+  const text = (b: Uint8Array) => dec.decode(b).replace(/\0[\s\S]*$/, '');
   let off = 0;
   let total = 0;
+  let next: { path?: string; size?: number } = {};
 
   while (off + 512 <= buf.length) {
     const header = buf.subarray(off, off + 512);
     if (header.every(b => b === 0)) break;
-    const rawName = dec.decode(header.subarray(0, 100)).replace(/\0.*$/, '');
-    if (!rawName) break;
-    const sizeStr = dec.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
-    const size = parseInt(sizeStr, 8) || 0;
+    const rawName = text(header.subarray(0, 100));
+    if (!rawName && !next.path) break;
     const type = String.fromCharCode(header[156] || 48);
-    const prefix = dec.decode(header.subarray(345, 500)).replace(/\0.*$/, '');
-    const name = assertSafeName(prefix ? `${prefix}/${rawName}` : rawName);
+    const meta = 'LKxg'.includes(type);
+    const size = (meta ? undefined : next.size) ?? (parseInt(text(header.subarray(124, 136)).trim(), 8) || 0);
+    if (size > MAX_ENTRY) throw new ArchiveLimitError('too_big');
     const dataStart = off + 512;
-    const isDir = type === '5' || name.endsWith('/');
-    if (!isDir) {
-      total += size;
-      if (total > MAX_TOTAL || size > MAX_ENTRY) throw new ArchiveLimitError('too_big');
-    }
-    out.push({ name, size: isDir ? 0 : size, data: isDir ? undefined : buf.subarray(dataStart, dataStart + size), dir: isDir });
+    // a file cut short: handing out what is left of it as if it were whole would be a broken result
+    const cut = dataStart + size > buf.length;
+    const data = buf.subarray(dataStart, dataStart + size);
     off = dataStart + Math.ceil(size / 512) * 512;
+    if (meta) {
+      if (cut) throw new ArchiveLimitError('damaged');
+      if (type === 'L') next.path = text(data);
+      if (type === 'x') next = { ...next, ...readPax(data) };
+      continue; // K is a long link target, g a note for the whole archive: neither is a file
+    }
+
+    const prefix = dec.decode(header.subarray(257, 263)) === 'ustar\0' ? text(header.subarray(345, 500)) : '';
+    const name = assertSafeName(next.path ?? (prefix ? `${prefix}/${rawName}` : rawName));
+    if (cut) throw new ArchiveLimitError('damaged');
+    next = {};
+    const isDir = type === '5' || name.endsWith('/');
+    // a hard link has no bytes of its own: it is a second name for a file that came before
+    const linked = type === '1' ? out.find(e => e.name === text(header.subarray(157, 257)))?.data : undefined;
+    const bytes = linked ?? data;
+    if (!isDir) {
+      total += bytes.length;
+      if (total > MAX_TOTAL) throw new ArchiveLimitError('too_big');
+    }
+    out.push({ name, size: isDir ? 0 : bytes.length, data: isDir ? undefined : bytes, dir: isDir });
   }
   return out;
 }
