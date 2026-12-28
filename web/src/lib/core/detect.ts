@@ -47,6 +47,10 @@ const SIGS: Sig[] = [
   { mime: 'font/otf', ext: 'otf', category: 'font', label: 'OTF', head: '4f54544f' }
 ];
 
+/** Signatures that are plain letters: a table that starts with "BMI,", "ID3" or "OTTO" starts the same way.
+    Every real file of these kinds has a zero byte in its first header fields; a text has none. */
+const LETTERS_ONLY = new Set(['bmp', 'mp3', 'ogg', 'flac', 'woff', 'woff2', 'otf']);
+
 const NAME_MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
   webp: 'image/webp', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
@@ -245,6 +249,7 @@ export async function detectFile(file: File): Promise<Detection> {
     const off = sig.off ?? 0;
     const view = off === 0 ? hexed : hex(slice.subarray(off), HEAD);
     if (matchHead(sig.head, view)) {
+      if (LETTERS_ONLY.has(sig.ext) && slice[0] < 0x80 && !slice.subarray(0, 32).includes(0)) continue;
       // An Excel workbook is a ZIP: by its name, or by the workbook parts named in its first entries
       if (sig.ext === 'zip' && (XLSX_EXT.has(nameExt) || looksLikeXlsx(slice))) {
         return {

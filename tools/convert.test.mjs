@@ -292,6 +292,24 @@ test('a line like "Note:" does not turn a Markdown, HTML, text or CSV file into 
   assert.equal(await label('name: Ada\ncity: London\n', 'config'), 'YAML');
 });
 
+test('a text that starts with the letters of a picture, sound or font signature stays a text', async () => {
+  const label = async (body, name) => (await detect.detectFile(new File([body], name))).label;
+  assert.equal(await label('BMI,name\n21.5,Ada\n', 'health.csv'), 'CSV');
+  assert.equal(await label('BMW;OTTO\n1;2\n', 'cars.csv'), 'CSV');
+  assert.equal(await label('OTTO GmbH\n', 'a.txt'), 'Text');
+  assert.equal(await label('ID3 tags\n', 'a.md'), 'Markdown');
+  assert.equal(await label('OggS and fLaC\n', 'a.txt'), 'Text');
+  // the real ones, also under a wrong name
+  const bmp = Buffer.alloc(58); bmp.write('BM'); bmp.writeUInt32LE(58, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14);
+  assert.equal(await label(bmp, 'a.csv'), 'BMP');
+  assert.equal(await label(Buffer.concat([Buffer.from('ID3\x03\0\0\0\0\x0f\x76', 'latin1'), Buffer.alloc(40)]), 'a.txt'), 'MP3');
+  assert.equal(await label(Buffer.from([0xff, 0xfb, 0x90, 0x64, 1, 2, 3, 4]), 'a.mp3'), 'MP3');
+  assert.equal(await label(Buffer.concat([Buffer.from('OTTO\0\x0b\0\x80', 'latin1'), Buffer.alloc(20, 1)]), 'a'), 'OTF');
+  assert.equal(await label(Buffer.concat([Buffer.from('wOF2\0\x01\0\0', 'latin1'), Buffer.alloc(20, 1)]), 'a'), 'WOFF2');
+  assert.equal(await label(Buffer.concat([Buffer.from('OggS\0\x02', 'latin1'), Buffer.alloc(20, 1)]), 'a'), 'OGG');
+  assert.equal(await label(Buffer.concat([Buffer.from('fLaC\0\0\0\x22', 'latin1'), Buffer.alloc(20, 1)]), 'a'), 'FLAC');
+});
+
 test('an Excel workbook with a password says so', async () => {
   const cfb = new Uint8Array(2048);
   cfb.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
