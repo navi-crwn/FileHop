@@ -112,7 +112,8 @@ func TestPublicOrigin(t *testing.T) {
 		"https://file.hel.ink": "https://file.hel.ink", "https://files.example.org/": "https://files.example.org", "http://files.example.org:8080": "http://files.example.org:8080",
 		"https://203.0.113.7": "https://203.0.113.7",
 		"":                    "", "files.example.org": "", "ftp://files.example.org": "", "http://localhost:8095": "", "http://filehop.localhost": "", "http://127.0.0.1:8095": "",
-		"http://[::1]:8095": "", "http://10.0.0.4": "", "http://192.168.1.20:8095": "", "http://0.0.0.0:8095": "", "http://nas:8095": "", "http://nas.local": "", `https://a"b.example`: "",
+		"http://[::1]:8095": "", "http://10.0.0.4": "", "http://192.168.1.20:8095": "", "http://0.0.0.0:8095": "", "http://nas:8095": "", "http://nas.local": "", "http://files.lan": "", "https://files.home.arpa": "",
+		"https://files.internal": "", "https://files.test": "", "https://files.invalid": "", "http://[::ffff:192.168.1.20]": "", "http://224.0.0.1": "", `https://a"b.example`: "",
 	} {
 		if got := publicOrigin(base); got != want {
 			t.Errorf("publicOrigin(%q) = %q, want %q", base, got, want)
