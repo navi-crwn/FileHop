@@ -81,6 +81,6 @@ export async function runText(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}.${ext}`,
     size: bytes.length,
     saving: 0,
-    note: `${out.length.toLocaleString()} chars`
+    note: [{ key: 'note.chars', vars: { n: out.length } }]
   };
 }

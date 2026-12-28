@@ -3,8 +3,8 @@
   import Icon from './Icon.svelte';
   import { i18n, actionLabel } from '../i18n/index.svelte';
   import { cardTargets, anyFileTargets, actionDef, isHash, hasTarget, NOT_OPENED } from '../core/actions';
-  import type { Job } from '../core/types';
-  import { fmtSize, fmtLimit } from '../util/format';
+  import type { Job, Note } from '../core/types';
+  import { fmtSize, fmtLimit, fmtNum } from '../util/format';
   import { looksLikePages, pagesToSpec, pickedPages } from '../core/pages';
   import { pdfThumbs, dropThumbs, MAX_THUMBS, type ThumbSet } from '../core/thumbs';
   import { account } from '../account.svelte';
@@ -48,6 +48,12 @@
     if (r.ok) { pxLink = r.pageUrl; pxDup = r.duplicate; px = 'done'; } else { pxErr = r.error; px = 'error'; }
   }
   let copied = $state(false);
+
+  function noteText(n: Note): string {
+    if (typeof n === 'string') return n;
+    const vars = Object.entries(n.vars).map(([k, v]) => [k, typeof v === 'number' ? fmtNum(v, i18n.locale) : v]);
+    return i18n.t(n.key, Object.fromEntries(vars));
+  }
 
   // While another card is building the group's merge, this card's retry waits:
   // native disabled, with a visible line under the error that the button points at
@@ -214,10 +220,10 @@
       <span>{fmtSize(job.size)}</span>
       <span class="dot"></span>
       <span class="mono">{job.det.mime}</span>
-      {#if job.result?.note}
+      {#each job.result?.note ?? [] as n, i (i)}
         <span class="dot"></span>
-        <span>{job.result.note}</span>
-      {/if}
+        <span>{noteText(n)}</span>
+      {/each}
       {#if job.det.mime === 'image/x-raw'}
         <span class="dot"></span>
         <span>{i18n.t('note.raw_preview')}</span>
@@ -337,12 +343,12 @@
         {/if}
         <span class="badge ok">{fmtSize(job.result.size)}</span>
         {#if saving}<span class="muted">{saving}</span>{/if}
-        {#if job.result.pages}<span class="muted">{i18n.t('job.pages', { n: job.result.pages })}</span>{/if}
+        {#if job.result.pages}<span class="muted">{i18n.t('job.pages', { n: fmtNum(job.result.pages, i18n.locale) })}</span>{/if}
         {#if job.result.hash}
           <code class="hash">{job.result.hash}</code>
         {/if}
         {#if job.result.listing?.length}
-          <span class="muted">{i18n.t('job.entries', { n: job.result.listing.length })}</span>
+          <span class="muted">{i18n.t('job.entries', { n: fmtNum(job.result.listing.length, i18n.locale) })}</span>
         {/if}
       </div>
       {#if account.signedIn && account.pixelhop && canSaveToPixelHop(job.result, account.pixelhop.max)}

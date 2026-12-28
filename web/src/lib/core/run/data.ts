@@ -275,7 +275,7 @@ async function runXlsx(ctx: RunCtx): Promise<JobResult> {
     return {
       blob: new Blob([bytes as unknown as BlobPart], { type: `${mime};charset=utf-8` }),
       name: `${stem}.${ext}`, size: bytes.length, saving: 0,
-      note: `${table.rows.length} rows × ${table.headers.length}`
+      note: [{ key: 'note.table', vars: { rows: table.rows.length, cols: table.headers.length } }]
     };
   }
   if (action === 'data:csv' || action === 'data:tsv') {
@@ -293,7 +293,7 @@ async function runXlsx(ctx: RunCtx): Promise<JobResult> {
     return {
       blob: new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }),
       name: `${stem}-sheets.zip`, size: zipped.length, saving: 0,
-      note: `${sheets.length} sheets`
+      note: [{ key: 'note.sheets', vars: { n: sheets.length } }]
     };
   }
   // no prototype: a sheet called __proto__ is just a key
@@ -306,7 +306,7 @@ async function runXlsx(ctx: RunCtx): Promise<JobResult> {
   return {
     blob: new Blob([bytes as unknown as BlobPart], { type: `${yaml ? 'text/yaml' : 'application/json'};charset=utf-8` }),
     name: `${stem}.${yaml ? 'yaml' : 'json'}`, size: bytes.length, saving: 0,
-    note: `${sheets.length} sheets`
+    note: [{ key: 'note.sheets', vars: { n: sheets.length } }]
   };
 }
 
@@ -374,6 +374,6 @@ export async function runData(ctx: RunCtx): Promise<JobResult> {
     name: `${stem}.${ext}`,
     size: bytes.length,
     saving: 0,
-    note: `${table.rows.length} rows × ${table.headers.length}`
+    note: [{ key: 'note.table', vars: { rows: table.rows.length, cols: table.headers.length } }]
   };
 }
