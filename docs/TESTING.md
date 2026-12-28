@@ -16,12 +16,21 @@ node tools/signout-e2e.mjs http://localhost:8095  # nothing of an account stays 
 node tools/a11y-e2e.mjs http://localhost:8095   # contrast of text and of the keyboard focus on every page and in every look; Settings and Licenses keep the Tab key
 ```
 
+## The scripts for your own server
+
+```bash
+bash tests/test_install.sh         # install.sh with stand-ins for Go, Node, Docker and systemd: first install, second run, another folder, a missing disk, options without a value, reading and writing .env, --purge
+bash tests/test_update_backup.sh   # update.sh: the copy of the database, and what happens when it fails
+```
+
+Both run on bash 3.2 too, which is what macOS has. Before a release, run the real `install.sh` once in an empty container, then again, then `update.sh` and `uninstall.sh`.
+
 ## /send (peer to peer)
 
 ```bash
 node tools/send.test.mjs          # also part of npm test: flow control, hash vectors, file names, pairing vectors
 go test ./internal/app -run Send  # signalling: rooms, seal, rate limits, expiry, TrustProxy, per-device limit, commitment order
-CHROME=/path/to/chrome bash tools/send-e2e.sh --size 128   # two headless Chromium: transfer, corrupt byte, cancel, data before Match, forged offer
+CHROME=/path/to/chrome bash tools/send-e2e.sh --size 128   # two headless Chromium: transfer, corrupt byte, cancel, data before Match, forged offer, a short interruption, a file that is gone, drop and paste
 ```
 
 The browser script needs Go, node and a Chromium; it starts a throwaway server on 127.0.0.1 and installs `playwright-core` into a temporary folder. What it cannot cover: the native save dialog (File System Access), networks that need STUN or TURN, mobile browsers, Firefox, Safari, and files of 1 GiB and more. Those are checked by hand on real devices.
