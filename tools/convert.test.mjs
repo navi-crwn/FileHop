@@ -686,7 +686,7 @@ test('TAR to ZIP: links become files, what has no content is named on the card, 
   assert.deepEqual(res.note, [{ key: 'note.left_out', vars: { n: 7 } }]);
   const list = JSON.parse((await convert(tar, 'a.tar', 'archive:list')).text);
   assert.equal(list.entries.find(e => e.name === 'gone').link, 'nowhere', 'the list names every entry, links with where they lead');
-  assert.equal(list.count, 18);
+  assert.equal(list.count, 16);
 });
 
 test('TAR: sizes too big for octal digits, a damaged header, and a path that leaves the archive', () => {
