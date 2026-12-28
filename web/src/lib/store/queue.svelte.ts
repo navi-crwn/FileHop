@@ -262,6 +262,7 @@ export class Queue {
     if (job.status === 'done' || job.status === 'error' || job.status === 'canceled' || job.status === 'merged') {
       job.status = 'queued';
       job.result = undefined;
+      job.downloaded = false; // the next result is a new one
       job.error = undefined;
       job.progress = 0;
     }

@@ -601,11 +601,18 @@
     e.dataTransfer?.setData('text/plain', String(i));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
   }
-  function onMergeDrop(e: DragEvent, i: number) {
+  // only a row of this list: files dropped here go to the page, which adds them
+  function onMergeDragOver(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
     e.preventDefault();
     e.stopPropagation();
-    const from = dragFrom ?? Number(e.dataTransfer?.getData('text/plain'));
-    const job = mergeOrder[from];
+    dragOver = i;
+  }
+  function onMergeDrop(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const job = mergeOrder[dragFrom];
     if (job) moveMerge(job, i);
     dragFrom = null;
     dragOver = null;
@@ -828,7 +835,7 @@
                         draggable="true"
                         class:over={dragOver === i && dragFrom !== i}
                         ondragstart={(e) => onMergeDragStart(e, i)}
-                        ondragover={(e) => { e.preventDefault(); e.stopPropagation(); dragOver = i; }}
+                        ondragover={(e) => onMergeDragOver(e, i)}
                         ondragleave={() => { if (dragOver === i) dragOver = null; }}
                         ondrop={(e) => onMergeDrop(e, i)}
                         ondragend={() => { dragFrom = null; dragOver = null; }}

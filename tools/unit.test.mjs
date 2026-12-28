@@ -1295,6 +1295,17 @@ test('a ZIP whose header lies about a size is refused, not repacked truncated', 
   assert.throws(() => zip.verifyZipEntries(lying, files), /archive_damaged/);
 });
 
+test('a ZIP that holds a name twice opens with the later entry, as other programs do', async () => {
+  const { zipSync, unzipSync } = await import('fflate');
+  const zipped = zipSync({ 'a.txt': new TextEncoder().encode('old'), 'b.txt': new TextEncoder().encode('newer') });
+  const at = (sig, nth) => { for (let i = 0, k = 0; i < zipped.length - 4; i++) if (new DataView(zipped.buffer, zipped.byteOffset).getUint32(i, true) === sig && k++ === nth) return i; };
+  zipped[at(0x04034b50, 1) + 30] = 0x61; // b.txt is called a.txt, in both places a ZIP writes it
+  zipped[at(0x02014b50, 1) + 46] = 0x61;
+  const files = unzipSync(zipped);
+  assert.equal(new TextDecoder().decode(files['a.txt']), 'newer');
+  assert.doesNotThrow(() => zip.verifyZipEntries(zipped, files));
+});
+
 test('CSV export escapes formula cells', async () => {
   const Papa = require('papaparse');
   const out = Papa.unparse({ fields: ['a'], data: [['=HYPERLINK("http://evil","x")'], ['+1+1'], ['plain']] }, { escapeFormulae: true });

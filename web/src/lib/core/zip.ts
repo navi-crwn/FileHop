@@ -99,22 +99,25 @@ export function verifyZipEntries(buf: Uint8Array, files: Record<string, Uint8Arr
     const cdOffset = dv.getUint32(16, true);
     if (cdOffset === 0xffffffff) return;
     const dec = new TextDecoder();
+    const stated = new Map<string, { size: number; crc: number }>(); // a name that comes twice: the later entry counts
     let p = cdOffset;
     for (let n = 0; n < entries; n++) {
-      if (p + 46 > buf.length) return;
-      if (!(buf[p] === 0x50 && buf[p + 1] === 0x4b && buf[p + 2] === 0x01 && buf[p + 3] === 0x02)) return;
+      if (p + 46 > buf.length) break;
+      if (!(buf[p] === 0x50 && buf[p + 1] === 0x4b && buf[p + 2] === 0x01 && buf[p + 3] === 0x02)) break;
       const cv = new DataView(buf.buffer, buf.byteOffset + p, 46);
       const crc = cv.getUint32(16, true);
       const size = cv.getUint32(24, true);
       const nameLen = cv.getUint16(28, true);
       const extraLen = cv.getUint16(30, true);
       const commentLen = cv.getUint16(32, true);
-      const name = dec.decode(buf.subarray(p + 46, p + 46 + nameLen));
+      stated.set(dec.decode(buf.subarray(p + 46, p + 46 + nameLen)), { size, crc });
+      p += 46 + nameLen + extraLen + commentLen;
+    }
+    for (const [name, { size, crc }] of stated) {
       const data = files[name];
       if (data && size !== 0xffffffff && (data.length !== size || crc32(data) !== crc)) {
         throw new ArchiveLimitError('damaged');
       }
-      p += 46 + nameLen + extraLen + commentLen;
     }
     return;
   }

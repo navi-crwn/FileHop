@@ -205,6 +205,43 @@ const toPng = async (p) => {
   }
   await p.context().close();
 }
+{ // files dropped on the merge list are added, and a changed target is a result not yet downloaded
+  const p = await open(await browser.newContext({ locale: 'en-US' }));
+  const doc = await PDFDocument.create(); doc.addPage();
+  const pdf = Buffer.from(await doc.save());
+  await add(p, [file('one.pdf', pdf), file('two.pdf', pdf)]);
+  await p.locator('[data-merge-start]').click();
+  await p.evaluate(() => {
+    const li = document.querySelectorAll('.merge-order li')[1];
+    const dt = new DataTransfer();
+    dt.items.add(new File(['a,b\n1,2\n'], 'three.csv', { type: 'text/csv' }));
+    for (const t of ['dragenter', 'dragover', 'drop']) li.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await p.waitForTimeout(700);
+  const names = await p.$$eval('.merge-order .mname', (n) => n.map((x) => x.textContent).join());
+  check('a file dropped on the merge list is added and the order stays', (await p.locator('.card').count()) === 3 && names === 'one.pdf,two.pdf', names);
+  await p.evaluate(() => {
+    const [a, b] = document.querySelectorAll('.merge-order li');
+    const dt = new DataTransfer();
+    const go = (el, t) => el.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
+    go(a, 'dragstart'); go(b, 'dragover'); go(b, 'drop'); go(a, 'dragend');
+  });
+  await p.waitForTimeout(200);
+  const moved = await p.$$eval('.merge-order .mname', (n) => n.map((x) => x.textContent).join());
+  check('a row dragged to another place still moves', moved === 'two.pdf,one.pdf', moved);
+  await p.context().close();
+
+  const q = await open(await browser.newContext({ locale: 'en-US' }));
+  const asks = () => q.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  await add(q, [file('again.csv', 'a,b\n1,2\n'), file('other.csv', 'a,b\n1,2\n')]);
+  await run(q, 0); await until(q, ['done', 'queued']);
+  const before = await asks();
+  await Promise.all([q.waitForEvent('download'), run(q, 0)]);
+  const saved = await asks();
+  await q.locator('.group-head .chip', { hasText: 'YAML' }).click(); await run(q, 0); await until(q, ['done', 'queued']);
+  check('leaving asks again for a new result of a file downloaded before', before && !saved && (await asks()), `${before} ${saved}`);
+  await q.context().close();
+}
 { // scanned pages: a fax image and a JPEG 2000 image, each a black box on white
   const p = await open(await browser.newContext({ locale: 'en-US' }));
   for (const [name, b64] of [['fax', 'JVBERi0xLjQKJSBjcmVhdGVkIGJ5IFBpbGxvdyBQREYgZHJpdmVyCjQgMCBvYmo8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgNSAwIFIKPj5lbmRvYmoKNSAwIG9iajw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDIgMCBSIF0KPj5lbmRvYmoKMSAwIG9iajw8Ci9UeXBlIC9YT2JqZWN0Ci9TdWJ0eXBlIC9JbWFnZQovV2lkdGggOTYKL0hlaWdodCA0OAovRmlsdGVyIFsgL0NDSVRURmF4RGVjb2RlIF0KL0RlY29kZVBhcm1zIFsgPDwKL0sgLTEKL0JsYWNrSXMxIHRydWUKL0NvbHVtbnMgOTYKL1Jvd3MgNDgKPj4gXQovQml0c1BlckNvbXBvbmVudCAxCi9Db2xvclNwYWNlIC9EZXZpY2VHcmF5Ci9MZW5ndGggMTQyCj4+c3RyZWFtCiageDV///IRU/////////////8f////+ACACAAJAAABAwABAAAAYAAAAAEBAwABAAAAMAAAAAIBAwABAAAAAQAAAAMBAwABAAAABAAAAAYBAwABAAAAAQAAABEBBAABAAAACAAAABYBAwABAAAAMAAAABcBBAABAAAAGwAAABwBAwABAAAAAQAAAAAAAAAKZW5kc3RyZWFtCmVuZG9iagoyIDAgb2JqPDwKL1Jlc291cmNlcyA8PAovUHJvY1NldCBbIC9QREYgL0ltYWdlQiBdCi9YT2JqZWN0IDw8Ci9pbWFnZSAxIDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwIDAgOTYuMCA0OC4wIF0KL0NvbnRlbnRzIDMgMCBSCi9UeXBlIC9QYWdlCi9QYXJlbnQgNSAwIFIKPj5lbmRvYmoKMyAwIG9iajw8Ci9MZW5ndGggNDUKPj5zdHJlYW0KcSA5Ni4wMDAwMDAgMCAwIDQ4LjAwMDAwMCAwIDAgY20gL2ltYWdlIERvIFEKCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iajw8Ci9DcmVhdGlvbkRhdGUgKEQ6MjAyNjEyMjgwNjE2MzNaKQovTW9kRGF0ZSAoRDoyMDI2MTIyODA2MTYzM1opCj4+ZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzYgZiAKMDAwMDAwMDE0NCAwMDAwMCBuIAowMDAwMDAwNTI0IDAwMDAwIG4gCjAwMDAwMDA2ODQgMDAwMDAgbiAKMDAwMDAwMDA0MCAwMDAwMCBuIAowMDAwMDAwMDg3IDAwMDAwIG4gCjAwMDAwMDA3NzcgMDAwMDAgbiAKdHJhaWxlcgo8PAovUm9vdCA0IDAgUgovU2l6ZSA3Ci9JbmZvIDYgMCBSCj4+CnN0YXJ0eHJlZgo4NTkKJSVFT0Y='], ['jpeg2000', 'JVBERi0xLjQKJSBjcmVhdGVkIGJ5IFBpbGxvdyBQREYgZHJpdmVyCjQgMCBvYmo8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgNSAwIFIKPj5lbmRvYmoKNSAwIG9iajw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDIgMCBSIF0KPj5lbmRvYmoKMSAwIG9iajw8Ci9UeXBlIC9YT2JqZWN0Ci9TdWJ0eXBlIC9JbWFnZQovV2lkdGggOTYKL0hlaWdodCA0OAovRmlsdGVyIC9KUFhEZWNvZGUKL1NNYXNrSW5EYXRhIDEKL0xlbmd0aCAxMzE1Cj4+c3RyZWFtCgAAAAxqUCAgDQqHCgAAABRmdHlwanAyIAAAAABqcDIgAAAAT2pwMmgAAAAWaWhkcgAAADAAAABgAAQHBwAAAAAAD2NvbHIBAAAAAAAQAAAAImNkZWYABAAAAAAAAQABAAAAAgACAAAAAwADAAEAAAAABLRqcDJj/0//UQAyAAAAAABgAAAAMAAAAAAAAAAAAAAAYAAAADAAAAAAAAAAAAAEBwEBBwEBBwEBBwEB/1IADAAAAAEABQQEAAH/XAATQEBISFBISFBISFBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAAQqAAH/k9+AQBBdFxgY/KpB34BAEF0XGBj8qkHfgEAQXRcYGPyqQc+0DAHYV8/AIvzBY/AEDDQszk4sRh0MQoPmvwgsX6zPwCL8wWPwBAw0LM5OLEYdDEKD5r8ILF+sz8Ai/MFj8AQMNCzOTixGHQxCg+a/CCxfrIDPwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ/PwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ/PwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ+Az8BWfgRQ+0QAGHHrG7XmAxYSRRWaEl6M8Uizi2uCGvuRUkxHCaz0inMEtGV1OGahwfy7Ot5AtLhS8h+LCqThvxXaf5geKve2QMA3rQtu/3/PwFZ+BFD7RAAYcesbteYDFhJFFZoSXozxSLOLa4Ia+5FSTEcJrPSKcwS0ZXU4ZqHB/Ls63kC0uFLyH4sKpOG/Fdp/mB4q97ZAwDetC27/f8/AVn4EUPtEABhx6xu15gMWEkUVmhJejPFIs4trghr7kVJMRwms9IpzBLRldThmocH8uzreQLS4UvIfiwqk4b8V2n+YHir3tkDAN60Lbv9/gM/Aej7TWD6hUGGzfGa55fSb7DcDAn4SJtpSmD/+auqCcjTyU5Fd9yLiFf4UksQm/jowuzbnhKZ/uVsMxE45EQbRYRHEicAFcseNPOzrCjQhd/OVICC3JlQ60BYfHcyEd6rwQR7dW5/6gT4U78rh6/Hrz8B6PtNYPqFQYbN8Zrnl9JvsNwMCfhIm2lKYP/5q6oJyNPJTkV33IuIV/hSSxCb+OjC7NueEpn+5WwzETjkRBtFhEcSJwAVyx4087OsKNCF385UgILcmVDrQFh8dzIR3qvBBHt1bn/qBPhTvyuHr8evPwHo+01g+oVBhs3xmueX0m+w3AwJ+EibaUpg//mrqgnI08lORXfci4hX+FJLEJv46MLs254Smf7lbDMROOREG0WERxInABXLHjTzs6wo0IXfzlSAgtyZUOtAWHx3MhHeq8EEe3Vuf+oE+FO/K4evx64DPwE5+AvD7QoCiMiOa5W98vtFAxTlz1YzX8f2/o+7pCtmKO50/UlHPTyiMz4YxTShWc4+hozEV4Enwn/9/z8BOfgLw+0KAojIjmuVvfL7RQMU5c9WM1/H9v6Pu6QrZijudP1JRz08ojM+GMU0oVnOPoaMxFeBJ8J//f8/ATn4C8PtCgKIyI5rlb3y+0UDFOXPVjNfx/b+j7ukK2Yo7nT9SUc9PKIzPhjFNKFZzj6GjMRXgSfCf/3+A/9kKZW5kc3RyZWFtCmVuZG9iagoyIDAgb2JqPDwKL1Jlc291cmNlcyA8PAovUHJvY1NldCBbIC9QREYgL0ltYWdlQyBdCi9YT2JqZWN0IDw8Ci9pbWFnZSAxIDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwIDAgOTYuMCA0OC4wIF0KL0NvbnRlbnRzIDMgMCBSCi9UeXBlIC9QYWdlCi9QYXJlbnQgNSAwIFIKPj5lbmRvYmoKMyAwIG9iajw8Ci9MZW5ndGggNDUKPj5zdHJlYW0KcSA5Ni4wMDAwMDAgMCAwIDQ4LjAwMDAwMCAwIDAgY20gL2ltYWdlIERvIFEKCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iajw8Ci9DcmVhdGlvbkRhdGUgKEQ6MjAyNjEyMjgwNjE2MzNaKQovTW9kRGF0ZSAoRDoyMDI2MTIyODA2MTYzM1opCj4+ZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzYgZiAKMDAwMDAwMDE0NCAwMDAwMCBuIAowMDAwMDAxNTk1IDAwMDAwIG4gCjAwMDAwMDE3NTUgMDAwMDAgbiAKMDAwMDAwMDA0MCAwMDAwMCBuIAowMDAwMDAwMDg3IDAwMDAwIG4gCjAwMDAwMDE4NDggMDAwMDAgbiAKdHJhaWxlcgo8PAovUm9vdCA0IDAgUgovU2l6ZSA3Ci9JbmZvIDYgMCBSCj4+CnN0YXJ0eHJlZgoxOTMwCiUlRU9G']]) {
