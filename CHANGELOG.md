@@ -10,6 +10,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ### Fixed
 
+- **Save to PixelHop, clearer answers.** A suspended PixelHop account, a file PixelHop does not allow, and a PixelHop that is down, paused or full each have their own message now. If the connection breaks after the file was sent, FileHop says that the file may already be in your library, instead of "Could not save". A slow save is no longer cut off after 60 seconds. Reason: all of these ended in the same "Could not save to PixelHop".
 - **Converting, when something goes wrong halfway.** A conversion worker that crashed or ran out of memory is replaced, so the files after it no longer wait forever or fail too. Stop followed at once by "Try again" no longer stops the second try. SVG files keep converting while the tab is in the background, and one that waits its turn stops when you press the X. A file that was moved or deleted after you added it, and a part of FileHop that could not be loaded, now have their own message instead of "the file is damaged".
 - **Adding files.** A folder or an unreadable file among the files you drop is left out with a message, and the others are added. Before, everything after it was lost without a word. Two drops at the same moment can no longer pass the limit of 50 files.
 - **Pick pages.** The page pictures are drawn again after you choose another target and come back. Before, they were broken.

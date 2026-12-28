@@ -30,7 +30,7 @@ test('only kinds PixelHop takes, within the size cap, qualify', () => {
 });
 
 test('every server error code has a translated message; anything else is a plain failure', () => {
-  for (const c of ['no_account', 'quota_exceeded', 'too_large', 'unsupported_type', 'rate_limited', 'not_signed_in', 'busy', 'unsure']) assert.equal(P.saveErrorKey(c), 'save.err_' + c);
+  for (const c of ['no_account', 'quota_exceeded', 'too_large', 'unsupported_type', 'rate_limited', 'not_signed_in', 'busy', 'unsure', 'suspended', 'blocked', 'down']) assert.equal(P.saveErrorKey(c), 'save.err_' + c);
   for (const c of ['csrf', 'failed', 'store_failed', '<script>', undefined, 5, null]) assert.equal(P.saveErrorKey(c), 'save.err_failed');
 });
 
@@ -65,6 +65,7 @@ test('saveToPixelHop sends one same-origin call with the marker header and maps 
   assert.deepEqual(await P.saveToPixelHop(new Blob(['x']), 'a.png', html(413)), { ok: false, error: 'too_large' });
   assert.deepEqual(await P.saveToPixelHop(new Blob(['x']), 'a.png', html(503)), { ok: false, error: 'busy' });
   assert.deepEqual(await P.saveToPixelHop(new Blob(['x']), 'a.png', html(502)), { ok: false, error: 'failed' });
+  assert.deepEqual(await P.saveToPixelHop(new Blob(['x']), 'a.png', html(504)), { ok: false, error: 'unsure' });
   // a name cut at 200 characters never splits an emoji (which would make encodeURIComponent throw)
   await P.saveToPixelHop(new Blob(['x']), 'x'.repeat(199) + '😀', fake(200, { ok: true, page_url: 'https://pixel.hel.ink/x' }));
   assert.ok(decodeURIComponent(seen.init.headers['X-FileHop-Name']).endsWith('😀'));

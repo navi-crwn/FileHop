@@ -33,6 +33,7 @@ type fakePixel struct {
 	reply  string
 	delay  time.Duration
 	ctype  string
+	retry  string
 	srv    *httptest.Server
 }
 
@@ -52,6 +53,9 @@ func newFakePixel(t *testing.T) *fakePixel {
 		time.Sleep(f.delay)
 		if f.ctype != "" {
 			w.Header().Set("Content-Type", f.ctype)
+		}
+		if f.retry != "" {
+			w.Header().Set("Retry-After", f.retry)
 		}
 		w.WriteHeader(f.status)
 		io.WriteString(w, f.reply)
@@ -205,10 +209,14 @@ func TestPixelSaveMapsEachUpstreamErrorWithoutEchoingIt(t *testing.T) {
 		{413, "too_large", 413, "too_large"},
 		{415, "unsupported_type", 415, "unsupported_type"},
 		{429, "rate_limited", 429, "rate_limited"},
-		{403, "account_suspended", 502, "failed"},
-		{403, "blocked_file", 502, "failed"},
+		{403, "account_suspended", 403, "suspended"},
+		{403, "blocked_file", 403, "blocked"},
 		{500, "store_failed", 502, "failed"},
-		{401, "bad_signature", 502, "failed"},
+		{401, "bad_signature", 503, "down"},
+		{503, "read_only", 503, "down"},
+		{507, "storage_full", 503, "down"},
+		{500, "db_error", 503, "down"},
+		{404, "not_configured", 503, "down"},
 		{503, "busy", 503, "busy"},
 		{408, "body_timeout", 503, "busy"},
 	} {
@@ -219,9 +227,12 @@ func TestPixelSaveMapsEachUpstreamErrorWithoutEchoingIt(t *testing.T) {
 			t.Fatalf("%s: got %d %s", tc.code, code, raw)
 		}
 	}
-	f.status, f.reply = 200, "<html>not json</html>"
-	if code, m := save(t, c, srv, tinyPNG, "", nil); code != 502 || m["error"] != "failed" {
-		t.Fatalf("garbage: %d %v", code, m)
+	// not PixelHop's own answer: a page of something in front of it
+	for status, want := range map[int]string{200: "failed", 404: "failed", 502: "down", 503: "down", 504: "unsure"} {
+		f.status, f.reply = status, "<html>not json</html>"
+		if code, m := save(t, c, srv, tinyPNG, "", nil); m["error"] != want {
+			t.Fatalf("a page with %d: %d %v", status, code, m)
+		}
 	}
 }
 
@@ -485,5 +496,63 @@ func TestPixelSaveTimeoutIsUnsureNotFailed(t *testing.T) {
 	f.delay = 300 * time.Millisecond
 	if code, m := save(t, c, srv, tinyPNG, "", nil); code != 504 || m["error"] != "unsure" {
 		t.Fatalf("timeout: %d %v", code, m)
+	}
+}
+
+func TestPixelSaveWhenPixelHopIsNotRunning(t *testing.T) {
+	_, srv, f, c := pixelApp(t)
+	f.srv.Close()
+	if code, m := save(t, c, srv, tinyPNG, "", nil); code != 503 || m["error"] != "down" {
+		t.Fatalf("nothing listens: %d %v", code, m)
+	}
+}
+
+// A connection that breaks after the file went out leaves it open whether PixelHop stored the file.
+func TestPixelSaveWhenPixelHopDiesHalfWay(t *testing.T) {
+	a, srv, _, c := pixelApp(t)
+	dying := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		panic(http.ErrAbortHandler)
+	}))
+	defer dying.Close()
+	a.cfg.PixelHopURL = dying.URL
+	if code, m := save(t, c, srv, tinyPNG, "", nil); code != 504 || m["error"] != "unsure" {
+		t.Fatalf("got %d %v", code, m)
+	}
+}
+
+func TestPixelSaveSaysWhenToTryAgain(t *testing.T) {
+	a, srv, f, c := pixelApp(t)
+	post := func() *http.Response {
+		req, _ := http.NewRequest("POST", srv.URL+"/api/v1/pixelhop/save", bytes.NewReader(tinyPNG))
+		req.Header.Set("X-Requested-With", "filehop")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res
+	}
+	f.status, f.reply, f.retry = 429, `{"ok":false,"error":"rate_limited"}`, "17"
+	if res := post(); res.StatusCode != 429 || res.Header.Get("Retry-After") != "17" {
+		t.Fatalf("PixelHop's own number: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+	f.retry = "Wed, 21 Oct 2026 07:28:00 GMT"
+	if res := post(); res.Header.Get("Retry-After") != "60" {
+		t.Fatalf("a date is not passed on: %q", res.Header.Get("Retry-After"))
+	}
+	a.px.enter("101") // a save of the same person is still running
+	if res := post(); res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("one at a time: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
+	}
+	a.px.leave("101")
+	// another person's save holds the line to PixelHop for longer than this one may wait
+	defer func(d time.Duration) { pixelBudget = d }(pixelBudget)
+	pixelBudget = 120 * time.Millisecond
+	a.px.up.Lock()
+	res := post()
+	a.px.up.Unlock()
+	if res.StatusCode != 503 || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("waiting too long: %d %q", res.StatusCode, res.Header.Get("Retry-After"))
 	}
 }

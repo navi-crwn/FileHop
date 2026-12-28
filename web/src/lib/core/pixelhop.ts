@@ -15,7 +15,7 @@ export function canSaveToPixelHop(r: { name: string; size: number; blob: { type:
   return MIMES.has(r.blob.type) || (!r.blob.type && ext in TYPES);
 }
 
-const KNOWN = ['no_account', 'quota_exceeded', 'too_large', 'unsupported_type', 'rate_limited', 'not_signed_in', 'busy', 'unsure'];
+const KNOWN = ['no_account', 'quota_exceeded', 'too_large', 'unsupported_type', 'rate_limited', 'not_signed_in', 'busy', 'unsure', 'suspended', 'blocked', 'down'];
 
 /** The translation key for an error code from the server; anything unknown is a plain failure. */
 export function saveErrorKey(code: unknown): string {
@@ -45,8 +45,9 @@ export async function saveToPixelHop(blob: Blob, name: string, fetcher: typeof f
       return { ok: true, pageUrl: page, duplicate: j.duplicate === true };
     }
     if (typeof j?.error === 'string') return { ok: false, error: j.error };
-    // an answer that is not ours (a proxy's HTML page): 413 can only mean too large, 503 only busy
-    return { ok: false, error: res.status === 413 ? 'too_large' : res.status === 503 ? 'busy' : 'failed' };
+    // an answer that is not ours (a proxy's HTML page): 413 can only mean too large, 503 only
+    // busy, and a 504 came after the file had been passed on
+    return { ok: false, error: res.status === 413 ? 'too_large' : res.status === 503 ? 'busy' : res.status === 504 ? 'unsure' : 'failed' };
   } catch {
     return { ok: false, error: 'failed' };
   }
