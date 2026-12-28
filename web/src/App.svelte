@@ -1198,7 +1198,9 @@
       <p class="small muted">{i18n.t('licenses.body')}</p>
       <ul>
         <li><b>pdf.js</b> 6.5 — Apache-2.0, Mozilla</li>
+        <li><b>PDFium JBIG2</b> (BSD-3-Clause), <b>OpenJPEG</b> (BSD-2-Clause) and <b>qcms</b> (MIT), via pdf.js — images in PDFs</li>
         <li><b>Foxit standard PDF fonts</b> (via pdf.js) — BSD-3-Clause, PDFium</li>
+        <li><b>Liberation Sans</b> 2.1.5 — <a href="/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION" target="_blank" rel="noopener">SIL OFL 1.1</a>, Google and Red Hat</li>
         <li><b>pdf-lib</b> 1.17 — MIT</li>
         <li><b>fflate</b> 0.8 — MIT</li>
         <li><b>hash-wasm</b> 4 — MIT</li>

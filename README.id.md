@@ -125,7 +125,7 @@ Tipografi: Inter untuk teks, Instrument Serif miring untuk frasa aksen, JetBrain
 
 ## Keamanan, lisensi, dan riwayat
 
-Laporkan kerentanan secara pribadi: [SECURITY.md](SECURITY.md). FileHop berlisensi MIT ([LICENSE](LICENSE)). Pustaka yang dipakai: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (lewat jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · font SIL OFL 1.1. Tidak ada mesin GPL atau AGPL di dalamnya; libheif (LGPL) dikirim sebagai file tersendiri yang tidak diubah, sehingga bisa diganti. Apa yang berubah dan kapan: [CHANGELOG.md](CHANGELOG.md).
+Laporkan kerentanan secara pribadi: [SECURITY.md](SECURITY.md). FileHop berlisensi MIT ([LICENSE](LICENSE)). Pustaka yang dipakai: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (lewat jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · font SIL OFL 1.1. Tidak ada mesin GPL atau AGPL di dalamnya; libheif (LGPL) dikirim sebagai file tersendiri yang tidak diubah, sehingga bisa diganti. Apa yang berubah dan kapan: [CHANGELOG.md](CHANGELOG.md).
 
 ## Hosting sendiri
 

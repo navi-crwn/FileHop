@@ -125,7 +125,7 @@ Tipografia: Inter para o texto, Instrument Serif itálico para a frase de destaq
 
 ## Segurança, licença e histórico
 
-Relate vulnerabilidades de forma privada: [SECURITY.md](SECURITY.md). O FileHop é licenciado sob MIT ([LICENSE](LICENSE)). Bibliotecas usadas: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (via jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · fontes SIL OFL 1.1. Nenhum motor GPL ou AGPL está incluído; o libheif (LGPL) vai como arquivo separado e sem alterações, então pode ser substituído. O que mudou e quando: [CHANGELOG.md](CHANGELOG.md).
+Relate vulnerabilidades de forma privada: [SECURITY.md](SECURITY.md). O FileHop é licenciado sob MIT ([LICENSE](LICENSE)). Bibliotecas usadas: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (via jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · fontes SIL OFL 1.1. Nenhum motor GPL ou AGPL está incluído; o libheif (LGPL) vai como arquivo separado e sem alterações, então pode ser substituído. O que mudou e quando: [CHANGELOG.md](CHANGELOG.md).
 
 ## Hospedagem própria
 

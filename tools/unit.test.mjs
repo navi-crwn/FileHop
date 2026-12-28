@@ -1518,3 +1518,26 @@ test('a part of the app that did not load is not called a damaged file', () => {
   }
   assert.equal(errors.errorInfo('file_unreadable', 'pdf', 'a.pdf').key, 'err.file_unreadable');
 });
+
+test('the stand-in for Helvetica and Arial is the OFL release, with its licence beside it', async () => {
+  // GPL files of pdfjs-dist must not slip back in with an update of the library
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [new URL('../web/scripts/copy-pdfjs-assets.mjs', import.meta.url).pathname]);
+  const out = new URL('../web/public/vendor/pdfjs/standard_fonts/', import.meta.url);
+  const faces = readdirSync(out).filter(f => f.startsWith('Liberation'));
+  assert.deepEqual(faces.sort(), readdirSync(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).filter(f => f.startsWith('Liberation')).sort());
+  assert.equal(faces.length, 4);
+  for (const f of faces) {
+    const names = readFileSync(new URL(f, out)).toString('latin1').replace(/\0/g, '');
+    assert.match(names, /Version 2\.1\.5/, f);
+    assert.match(names, /SIL Open Font License/, f);
+  }
+  const licence = readFileSync(new URL('LICENSE_LIBERATION', out), 'utf8');
+  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(licence, /Reserved Font Name Liberation/);
+  assert.doesNotMatch(licence, /GNU/);
+  // the image decoders come along with their licences; QuickJS, which runs a PDF's own scripts, does not
+  const wasm = readdirSync(new URL('../wasm/', out));
+  assert.deepEqual(wasm.filter(f => !f.startsWith('LICENSE')).sort(), ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']);
+  assert.ok(['LICENSE_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_QCMS'].every(f => wasm.includes(f)));
+});

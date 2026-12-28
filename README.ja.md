@@ -125,7 +125,7 @@ internal/hop         HOP App Protocol v1, the same as NoteHop's
 
 ## セキュリティ、ライセンス、履歴
 
-脆弱性は非公開で報告してください：[SECURITY.md](SECURITY.md)。FileHop は MIT ライセンスです（[LICENSE](LICENSE)）。使用ライブラリ：`pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（jSquash 経由、Apache-2.0）· `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · フォント SIL OFL 1.1。GPL や AGPL のエンジンは含まれていません。libheif（LGPL）は改変しない別ファイルとして同梱され、差し替えられます。いつ何が変わったか：[CHANGELOG.md](CHANGELOG.md)。
+脆弱性は非公開で報告してください：[SECURITY.md](SECURITY.md)。FileHop は MIT ライセンスです（[LICENSE](LICENSE)）。使用ライブラリ：`pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（jSquash 経由、Apache-2.0）· `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · フォント SIL OFL 1.1。GPL や AGPL のエンジンは含まれていません。libheif（LGPL）は改変しない別ファイルとして同梱され、差し替えられます。いつ何が変わったか：[CHANGELOG.md](CHANGELOG.md)。
 
 ## セルフホスティング
 

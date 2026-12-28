@@ -1,5 +1,6 @@
 import { PDFDocument, degrees } from 'pdf-lib';
 import { zipSync } from 'fflate';
+import { PDF_DATA } from '../pdfdata';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
@@ -38,9 +39,7 @@ async function openDoc(file: File) {
     data,
     disableFontFace: true,
     useSystemFonts: false,
-    standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-    cMapUrl: '/vendor/pdfjs/cmaps/',
-    cMapPacked: true
+    ...PDF_DATA
   });
   const doc = await task.promise;
   return { doc, task };

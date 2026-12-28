@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unzipSync } from 'fflate';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 
 const base = (process.argv[2] ?? 'http://localhost:8095').replace(/\/$/, '');
 const { chromium } = createRequire((process.env.PW_DIR || process.cwd()) + '/')('playwright-core');
@@ -139,6 +139,56 @@ const noise = (p, side, name) => p.evaluate(async ([n, nm]) => {
   await pick(p, 0, 'Pick pages');
   const again = await seen();
   check('the page pictures are there again after another target', first === 'ok,ok,ok' && again === first, `${first} / ${again}`);
+  await p.context().close();
+}
+const ink = async (p, zip) => {
+  const pages = unzipSync(readFileSync(zip));
+  const out = [];
+  for (const n of Object.keys(pages).sort()) {
+    if (process.env.OUT) writeFileSync(join(process.env.OUT, n), pages[n]);
+    out.push(await p.evaluate(async (b64) => {
+      const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]));
+      const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0);
+      const d = x.getImageData(0, 0, bm.width, bm.height).data; let k = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 128) k++;
+      return k;
+    }, Buffer.from(pages[n]).toString('base64')));
+  }
+  return out;
+};
+const toPng = async (p) => {
+  await pick(p, 0, 'Pages → PNG');
+  await run(p, 0);
+  await until(p, ['done']);
+  const [dl] = await Promise.all([p.waitForEvent('download'), run(p, 0)]);
+  return ink(p, await dl.path());
+};
+{ // a PDF that names Helvetica or Arial and does not carry the font
+  const p = await open(await browser.newContext({ locale: 'en-US' }));
+  const fonts = [];
+  p.on('request', (r) => { if (r.url().includes('/standard_fonts/')) fonts.push(r.url().split('/').pop()); });
+  const doc = await PDFDocument.create();
+  for (const [std, name] of [[StandardFonts.Helvetica, 'Helvetica'], [StandardFonts.HelveticaBoldOblique, 'Arial,BoldItalic'], [StandardFonts.TimesRoman, 'Times-Roman']]) {
+    const f = await doc.embedFont(std);
+    await doc.flush();
+    doc.context.lookup(f.ref).set(PDFName.of('BaseFont'), PDFName.of(name));
+    doc.addPage([300, 120]).drawText('Hamburg ' + name, { x: 20, y: 50, size: 24, font: f });
+  }
+  await add(p, [file('names.pdf', await doc.save())]);
+  check('no standard font is fetched before a PDF needs one', fonts.length === 0, fonts.join());
+  const drawn = await toPng(p);
+  check('text in Helvetica, Arial and Times is drawn', drawn.length === 3 && drawn.every((k) => k > 200), drawn.join());
+  check('with the fonts of FileHop, not the ones of the device', ['LiberationSans-Regular.ttf', 'LiberationSans-BoldItalic.ttf', 'FoxitSerif.pfb'].every((f) => fonts.includes(f)), fonts.join());
+  await p.context().close();
+}
+{ // scanned pages: a fax image and a JPEG 2000 image, each a black box on white
+  const p = await open(await browser.newContext({ locale: 'en-US' }));
+  for (const [name, b64] of [['fax', 'JVBERi0xLjQKJSBjcmVhdGVkIGJ5IFBpbGxvdyBQREYgZHJpdmVyCjQgMCBvYmo8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgNSAwIFIKPj5lbmRvYmoKNSAwIG9iajw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDIgMCBSIF0KPj5lbmRvYmoKMSAwIG9iajw8Ci9UeXBlIC9YT2JqZWN0Ci9TdWJ0eXBlIC9JbWFnZQovV2lkdGggOTYKL0hlaWdodCA0OAovRmlsdGVyIFsgL0NDSVRURmF4RGVjb2RlIF0KL0RlY29kZVBhcm1zIFsgPDwKL0sgLTEKL0JsYWNrSXMxIHRydWUKL0NvbHVtbnMgOTYKL1Jvd3MgNDgKPj4gXQovQml0c1BlckNvbXBvbmVudCAxCi9Db2xvclNwYWNlIC9EZXZpY2VHcmF5Ci9MZW5ndGggMTQyCj4+c3RyZWFtCiageDV///IRU/////////////8f////+ACACAAJAAABAwABAAAAYAAAAAEBAwABAAAAMAAAAAIBAwABAAAAAQAAAAMBAwABAAAABAAAAAYBAwABAAAAAQAAABEBBAABAAAACAAAABYBAwABAAAAMAAAABcBBAABAAAAGwAAABwBAwABAAAAAQAAAAAAAAAKZW5kc3RyZWFtCmVuZG9iagoyIDAgb2JqPDwKL1Jlc291cmNlcyA8PAovUHJvY1NldCBbIC9QREYgL0ltYWdlQiBdCi9YT2JqZWN0IDw8Ci9pbWFnZSAxIDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwIDAgOTYuMCA0OC4wIF0KL0NvbnRlbnRzIDMgMCBSCi9UeXBlIC9QYWdlCi9QYXJlbnQgNSAwIFIKPj5lbmRvYmoKMyAwIG9iajw8Ci9MZW5ndGggNDUKPj5zdHJlYW0KcSA5Ni4wMDAwMDAgMCAwIDQ4LjAwMDAwMCAwIDAgY20gL2ltYWdlIERvIFEKCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iajw8Ci9DcmVhdGlvbkRhdGUgKEQ6MjAyNjEyMjgwNjE2MzNaKQovTW9kRGF0ZSAoRDoyMDI2MTIyODA2MTYzM1opCj4+ZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzYgZiAKMDAwMDAwMDE0NCAwMDAwMCBuIAowMDAwMDAwNTI0IDAwMDAwIG4gCjAwMDAwMDA2ODQgMDAwMDAgbiAKMDAwMDAwMDA0MCAwMDAwMCBuIAowMDAwMDAwMDg3IDAwMDAwIG4gCjAwMDAwMDA3NzcgMDAwMDAgbiAKdHJhaWxlcgo8PAovUm9vdCA0IDAgUgovU2l6ZSA3Ci9JbmZvIDYgMCBSCj4+CnN0YXJ0eHJlZgo4NTkKJSVFT0Y='], ['jpeg2000', 'JVBERi0xLjQKJSBjcmVhdGVkIGJ5IFBpbGxvdyBQREYgZHJpdmVyCjQgMCBvYmo8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgNSAwIFIKPj5lbmRvYmoKNSAwIG9iajw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMQovS2lkcyBbIDIgMCBSIF0KPj5lbmRvYmoKMSAwIG9iajw8Ci9UeXBlIC9YT2JqZWN0Ci9TdWJ0eXBlIC9JbWFnZQovV2lkdGggOTYKL0hlaWdodCA0OAovRmlsdGVyIC9KUFhEZWNvZGUKL1NNYXNrSW5EYXRhIDEKL0xlbmd0aCAxMzE1Cj4+c3RyZWFtCgAAAAxqUCAgDQqHCgAAABRmdHlwanAyIAAAAABqcDIgAAAAT2pwMmgAAAAWaWhkcgAAADAAAABgAAQHBwAAAAAAD2NvbHIBAAAAAAAQAAAAImNkZWYABAAAAAAAAQABAAAAAgACAAAAAwADAAEAAAAABLRqcDJj/0//UQAyAAAAAABgAAAAMAAAAAAAAAAAAAAAYAAAADAAAAAAAAAAAAAEBwEBBwEBBwEBBwEB/1IADAAAAAEABQQEAAH/XAATQEBISFBISFBISFBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAAQqAAH/k9+AQBBdFxgY/KpB34BAEF0XGBj8qkHfgEAQXRcYGPyqQc+0DAHYV8/AIvzBY/AEDDQszk4sRh0MQoPmvwgsX6zPwCL8wWPwBAw0LM5OLEYdDEKD5r8ILF+sz8Ai/MFj8AQMNCzOTixGHQxCg+a/CCxfrIDPwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ/PwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ/PwD5+AnD7Q4AfbHpF0YRA7JYYxloMS68SlLvcr9jPTLnPy511qzOkLpU/G2Pfhxbj3l6/yjt0sQ+Az8BWfgRQ+0QAGHHrG7XmAxYSRRWaEl6M8Uizi2uCGvuRUkxHCaz0inMEtGV1OGahwfy7Ot5AtLhS8h+LCqThvxXaf5geKve2QMA3rQtu/3/PwFZ+BFD7RAAYcesbteYDFhJFFZoSXozxSLOLa4Ia+5FSTEcJrPSKcwS0ZXU4ZqHB/Ls63kC0uFLyH4sKpOG/Fdp/mB4q97ZAwDetC27/f8/AVn4EUPtEABhx6xu15gMWEkUVmhJejPFIs4trghr7kVJMRwms9IpzBLRldThmocH8uzreQLS4UvIfiwqk4b8V2n+YHir3tkDAN60Lbv9/gM/Aej7TWD6hUGGzfGa55fSb7DcDAn4SJtpSmD/+auqCcjTyU5Fd9yLiFf4UksQm/jowuzbnhKZ/uVsMxE45EQbRYRHEicAFcseNPOzrCjQhd/OVICC3JlQ60BYfHcyEd6rwQR7dW5/6gT4U78rh6/Hrz8B6PtNYPqFQYbN8Zrnl9JvsNwMCfhIm2lKYP/5q6oJyNPJTkV33IuIV/hSSxCb+OjC7NueEpn+5WwzETjkRBtFhEcSJwAVyx4087OsKNCF385UgILcmVDrQFh8dzIR3qvBBHt1bn/qBPhTvyuHr8evPwHo+01g+oVBhs3xmueX0m+w3AwJ+EibaUpg//mrqgnI08lORXfci4hX+FJLEJv46MLs254Smf7lbDMROOREG0WERxInABXLHjTzs6wo0IXfzlSAgtyZUOtAWHx3MhHeq8EEe3Vuf+oE+FO/K4evx64DPwE5+AvD7QoCiMiOa5W98vtFAxTlz1YzX8f2/o+7pCtmKO50/UlHPTyiMz4YxTShWc4+hozEV4Enwn/9/z8BOfgLw+0KAojIjmuVvfL7RQMU5c9WM1/H9v6Pu6QrZijudP1JRz08ojM+GMU0oVnOPoaMxFeBJ8J//f8/ATn4C8PtCgKIyI5rlb3y+0UDFOXPVjNfx/b+j7ukK2Yo7nT9SUc9PKIzPhjFNKFZzj6GjMRXgSfCf/3+A/9kKZW5kc3RyZWFtCmVuZG9iagoyIDAgb2JqPDwKL1Jlc291cmNlcyA8PAovUHJvY1NldCBbIC9QREYgL0ltYWdlQyBdCi9YT2JqZWN0IDw8Ci9pbWFnZSAxIDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwIDAgOTYuMCA0OC4wIF0KL0NvbnRlbnRzIDMgMCBSCi9UeXBlIC9QYWdlCi9QYXJlbnQgNSAwIFIKPj5lbmRvYmoKMyAwIG9iajw8Ci9MZW5ndGggNDUKPj5zdHJlYW0KcSA5Ni4wMDAwMDAgMCAwIDQ4LjAwMDAwMCAwIDAgY20gL2ltYWdlIERvIFEKCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iajw8Ci9DcmVhdGlvbkRhdGUgKEQ6MjAyNjEyMjgwNjE2MzNaKQovTW9kRGF0ZSAoRDoyMDI2MTIyODA2MTYzM1opCj4+ZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzYgZiAKMDAwMDAwMDE0NCAwMDAwMCBuIAowMDAwMDAxNTk1IDAwMDAwIG4gCjAwMDAwMDE3NTUgMDAwMDAgbiAKMDAwMDAwMDA0MCAwMDAwMCBuIAowMDAwMDAwMDg3IDAwMDAwIG4gCjAwMDAwMDE4NDggMDAwMDAgbiAKdHJhaWxlcgo8PAovUm9vdCA0IDAgUgovU2l6ZSA3Ci9JbmZvIDYgMCBSCj4+CnN0YXJ0eHJlZgoxOTMwCiUlRU9G']]) {
+    await add(p, [file(name + '.pdf', Buffer.from(b64, 'base64'))]);
+    const drawn = await toPng(p);
+    check(`a scanned page (${name}) is not empty`, drawn[0] > 1000, drawn.join());
+    await p.locator('.card [data-rm]').click();
+  }
   await p.context().close();
 }
 { // an SVG in a tab in the background: the browser gives such a tab no frames

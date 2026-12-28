@@ -125,7 +125,7 @@ Schrift: Inter für Text, Instrument Serif kursiv für die Akzentphrase, JetBrai
 
 ## Sicherheit, Lizenz und Verlauf
 
-Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md). FileHop steht unter der MIT-Lizenz ([LICENSE](LICENSE)). Die verwendeten Bibliotheken: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (über jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · Schriften SIL OFL 1.1. Keine GPL- oder AGPL-Engine ist enthalten; libheif (LGPL) liegt als eigene, unveränderte Datei bei und lässt sich austauschen. Was sich wann geändert hat: [CHANGELOG.md](CHANGELOG.md).
+Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md). FileHop steht unter der MIT-Lizenz ([LICENSE](LICENSE)). Die verwendeten Bibliotheken: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (über jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · Schriften SIL OFL 1.1. Keine GPL- oder AGPL-Engine ist enthalten; libheif (LGPL) liegt als eigene, unveränderte Datei bei und lässt sich austauschen. Was sich wann geändert hat: [CHANGELOG.md](CHANGELOG.md).
 
 ## Selbst hosten
 
