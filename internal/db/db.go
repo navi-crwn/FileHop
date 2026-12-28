@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS users (
   name       TEXT NOT NULL DEFAULT '',
   status     TEXT NOT NULL DEFAULT 'active',
   created_at INTEGER NOT NULL,
-  seen_at    INTEGER NOT NULL
+  seen_at    INTEGER NOT NULL,
+  status_at  INTEGER NOT NULL DEFAULT 0,
+  profile_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS sessions (
   hash       TEXT PRIMARY KEY,
@@ -56,7 +58,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 // Open opens (and creates) the database. ":memory:" works for tests.
 func Open(path string) (*DB, error) {
-	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate"
 	s, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -68,13 +70,17 @@ func Open(path string) (*DB, error) {
 		s.Close()
 		return nil, fmt.Errorf("schema: %w", err)
 	}
-	// A database made before verified_at existed: add the column once. Sessions
-	// from before count as never verified, so the first visit re-checks them.
-	var has int
-	if err := s.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = 'verified_at'`).Scan(&has); err == nil && has == 0 {
-		if _, err := s.Exec(`ALTER TABLE sessions ADD COLUMN verified_at INTEGER NOT NULL DEFAULT 0`); err != nil {
-			s.Close()
-			return nil, fmt.Errorf("migrate: %w", err)
+	// Columns added since the first release, each once. All have a default and no query of an older release
+	// names every column, so the previous version still opens and writes this database after a rollback.
+	// Sessions from before verified_at count as never verified, so the first visit re-checks them; a row from
+	// before status_at/profile_at takes the next event or sign-in, whatever its time.
+	for _, c := range [][2]string{{"sessions", "verified_at"}, {"users", "status_at"}, {"users", "profile_at"}} {
+		var has int
+		if err := s.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?`, c[0], c[1]).Scan(&has); err == nil && has == 0 {
+			if _, err := s.Exec(`ALTER TABLE ` + c[0] + ` ADD COLUMN ` + c[1] + ` INTEGER NOT NULL DEFAULT 0`); err != nil {
+				s.Close()
+				return nil, fmt.Errorf("migrate: %w", err)
+			}
 		}
 	}
 	return &DB{sql: s}, nil
@@ -94,13 +100,25 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	return &u, err
 }
 
-// UpsertUser links a signed-in HOP ID to a local row, refreshing the profile.
-// The status is not touched here: a suspension only lifts through an event.
-func (d *DB) UpsertUser(sub, email, name string) (*User, error) {
-	now := time.Now().Unix()
-	_, err := d.sql.Exec(`INSERT INTO users (sub, email, name, created_at, seen_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(sub) DO UPDATE SET email = excluded.email, name = excluded.name, seen_at = excluded.seen_at`,
-		sub, email, name, now, now)
+// SignIn links a HOP ID that comes with a fresh ticket to a local row. The ticket is the hub's word of the
+// moment it was signed (at, Unix seconds): its profile and its status replace what is stored, so signing in
+// repairs a status event that never arrived. Only an event the hub sent after the ticket stays. status is
+// "" when the hub's ticket does not carry one: then the stored status is left alone.
+func (d *DB) SignIn(sub, email, name, status string, at int64) (*User, error) {
+	now, statusAt := time.Now().Unix(), at
+	if status == "" {
+		statusAt = 0 // keeps the time of whoever set the status
+	}
+	_, err := d.sql.Exec(`INSERT INTO users (sub, email, name, status, created_at, seen_at, status_at, profile_at)
+		VALUES (?1, ?2, ?3, COALESCE(NULLIF(?4, ''), 'active'), ?5, ?5, ?6, ?7)
+		ON CONFLICT(sub) DO UPDATE SET
+			seen_at    = ?5,
+			email      = CASE WHEN ?7 >= profile_at THEN ?2 ELSE email END,
+			name       = CASE WHEN ?7 >= profile_at THEN ?3 ELSE name END,
+			profile_at = MAX(profile_at, ?7),
+			status     = CASE WHEN ?4 <> '' AND ?6 >= status_at THEN ?4 ELSE status END,
+			status_at  = MAX(status_at, ?6)`,
+		sub, email, name, status, now, statusAt, at)
 	if err != nil {
 		return nil, err
 	}
@@ -109,23 +127,6 @@ func (d *DB) UpsertUser(sub, email, name string) (*User, error) {
 
 func (d *DB) UserBySub(sub string) (*User, error) {
 	return scanUser(d.sql.QueryRow(`SELECT `+userCols+` FROM users WHERE sub = ?`, sub))
-}
-
-// UpdateProfile changes name and email of an existing account only.
-func (d *DB) UpdateProfile(sub, email, name string) error {
-	res, err := d.sql.Exec(`UPDATE users SET email = ?, name = ? WHERE sub = ?`, email, name, sub)
-	return mustTouch(res, err)
-}
-
-func (d *DB) SetStatus(sub, status string) error {
-	res, err := d.sql.Exec(`UPDATE users SET status = ? WHERE sub = ?`, status, sub)
-	return mustTouch(res, err)
-}
-
-// DeleteUser removes the account and, through the foreign key, its sessions.
-func (d *DB) DeleteUser(sub string) error {
-	res, err := d.sql.Exec(`DELETE FROM users WHERE sub = ?`, sub)
-	return mustTouch(res, err)
 }
 
 func mustTouch(res sql.Result, err error) error {
@@ -168,9 +169,13 @@ func (d *DB) DeleteSession(hash string) error {
 	return err
 }
 
-// DeleteSessions ends every session of an account (hub: session.revoked, suspension).
-func (d *DB) DeleteSessions(sub string) (int64, error) {
-	res, err := d.sql.Exec(`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE sub = ?)`, sub)
+// DeleteSessions ends every session of an account (Imperium's revoke_sessions).
+func (d *DB) DeleteSessions(sub string) (int64, error) { return deleteSessions(d.sql, sub) }
+
+func deleteSessions(c interface {
+	Exec(string, ...any) (sql.Result, error)
+}, sub string) (int64, error) {
+	res, err := c.Exec(`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE sub = ?)`, sub)
 	if err != nil {
 		return 0, err
 	}
@@ -189,19 +194,93 @@ func (d *DB) PurgeExpired(keep time.Duration) error {
 
 // ---- events ----
 
-// FirstEvent records an event id and reports whether it was new, so a retry
-// from the hub is acknowledged without being applied twice.
-func (d *DB) FirstEvent(id string) (bool, error) {
-	res, err := d.sql.Exec(`INSERT OR IGNORE INTO events (id, at) VALUES (?, ?)`, id, time.Now().Unix())
+// ErrOlder: an event the hub sent before the one already applied. It changes nothing.
+var ErrOlder = errors.New("older than what is already applied")
+
+// EventTx is one account event being applied: what it changes and the note that it was handled are written
+// together, or not at all.
+type EventTx struct{ tx *sql.Tx }
+
+// ApplyEvent runs fn for an event id that was not handled before and reports whether it was new. When fn
+// fails nothing is stored, the id neither, so the hub's retry gets another go; ErrNotFound and ErrOlder are
+// answers, not failures: the event is done.
+func (d *DB) ApplyEvent(id string, fn func(EventTx) error) (first bool, err error) {
+	tx, err := d.sql.Begin()
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT OR IGNORE INTO events (id, at) VALUES (?, ?)`, id, time.Now().Unix())
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	out := fn(EventTx{tx})
+	if out != nil && !errors.Is(out, ErrNotFound) && !errors.Is(out, ErrOlder) {
+		return true, out
+	}
+	if err := tx.Commit(); err != nil {
+		return true, err
+	}
+	return true, out
 }
 
-// ForgetEvent lets a failed event be tried again.
-func (d *DB) ForgetEvent(id string) { _, _ = d.sql.Exec(`DELETE FROM events WHERE id = ?`, id) }
+// newer tells whether an event of time at (Unix seconds, 0 when it carries none) may still change sub:
+// column holds the time of the last one that did. The same second counts as newer.
+func (e EventTx) newer(sub, column string, at int64) error {
+	var last int64
+	err := e.tx.QueryRow(`SELECT `+column+` FROM users WHERE sub = ?`, sub).Scan(&last)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return err
+	case at != 0 && at < last:
+		return ErrOlder
+	}
+	return nil
+}
+
+// UpdateProfile changes name and email of an existing account.
+func (e EventTx) UpdateProfile(sub, email, name string, at int64) error {
+	if err := e.newer(sub, "profile_at", at); err != nil {
+		return err
+	}
+	res, err := e.tx.Exec(`UPDATE users SET email = ?, name = ?, profile_at = MAX(profile_at, ?) WHERE sub = ?`, email, name, at, sub)
+	return mustTouch(res, err)
+}
+
+// SetStatus stores the hub's status; a suspension also ends every session. FileHop has no suspension of its
+// own (Imperium's only action here is ending sessions), so users.status is always the hub's.
+func (e EventTx) SetStatus(sub, status string, at int64) error {
+	if err := e.newer(sub, "status_at", at); err != nil {
+		return err
+	}
+	if _, err := e.tx.Exec(`UPDATE users SET status = ?, status_at = MAX(status_at, ?) WHERE sub = ?`, status, at, sub); err != nil {
+		return err
+	}
+	if status == StatusActive {
+		return nil
+	}
+	_, err := e.DeleteSessions(sub)
+	return err
+}
+
+// DeleteUser removes the account and, through the foreign key, its sessions.
+func (e EventTx) DeleteUser(sub string) error {
+	res, err := e.tx.Exec(`DELETE FROM users WHERE sub = ?`, sub)
+	return mustTouch(res, err)
+}
+
+// DeleteSessions ends every session of an account that exists here.
+func (e EventTx) DeleteSessions(sub string) (int64, error) {
+	if err := e.newer(sub, "status_at", 0); err != nil {
+		return 0, err
+	}
+	return deleteSessions(e.tx, sub)
+}
 
 // ---- numbers for the control center ----
 

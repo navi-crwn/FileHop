@@ -7,6 +7,7 @@ What changed in FileHop, written for the people who use it. The format follows [
 ### Fixed
 
 - **Send, transfers that stopped halfway.** A transfer to a fast device could stop for good after about 16 MB, with both screens still showing it as running. It happened when the receiving device stored a lot at once and did not report it, so the sending device kept waiting. The receiving device now always reports what it has stored. Reason: both devices were waiting for each other.
+- **Sign-in, after a suspension was lifted.** If FileHop was down while your HOP ID was suspended and reactivated, it could keep refusing you with "suspended" although your account was active again. FileHop now ignores account messages that are older than what it already knows, and signing in with HOP ID again always takes over the current state. Reason: the messages can arrive late and out of order.
 
 ## [1.5.0] - 2026-12-27 - Excel workbooks, iPhone photos and camera RAW files
 

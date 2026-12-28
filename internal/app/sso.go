@@ -135,7 +135,8 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		a.authFail(w, r, "suspended")
 		return
 	}
-	u, err := a.db.UpsertUser(t.Sub, clip(t.Email, 254), clip(t.Name, 80))
+	// A fresh ticket is the hub's latest word, so it also lifts a suspension whose "active" event got lost.
+	u, err := a.db.SignIn(t.Sub, clip(t.Email, 254), clip(t.Name, 80), t.Status, t.Iat)
 	if err != nil {
 		log.Printf("sso: %v", err)
 		a.authFail(w, r, "failed")
