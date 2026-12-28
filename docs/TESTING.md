@@ -3,12 +3,12 @@
 How the converter was checked, so a later change can be checked the same way.
 
 ```bash
-npm test             # unit checks: detection, targets, page ranges, CSV typing, archive guards; then /send (tools/send.test.mjs): flow control, hash vectors, file names, pairing vectors
+npm test             # unit checks: detection, targets, page ranges, CSV typing, archive guards; /send (tools/send.test.mjs); the converters from file to result (tools/convert.test.mjs)
 npm run lint:i18n    # 9 locales: same keys, same {placeholders}, no Arabic
 npm run check        # svelte-check
 go test ./...        # server: headers, routes, sign-in, tickets, account events, /hop/* signatures
 npm run fixtures     # testdata/: real PNG, JPEG, HEIC, JPEG XL, 3-page PDF, CSV, JSON, YAML, MD, ZIP, hand-written TIFF, a synthetic camera RAW and hostile files
-npm run matrix -- http://localhost:8095   # 22 conversions in Chromium, WebKit and Firefox
+npm run matrix -- http://localhost:8095   # 37 conversions in Chromium, WebKit and Firefox
 node tools/tabs-e2e.mjs http://localhost:8095   # the kept list with several tabs (needs playwright-core, see the file)
 node tools/queue-e2e.mjs http://localhost:8095  # stop, reload, crash, missing file or engine during a conversion
 ```

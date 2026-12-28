@@ -10,7 +10,7 @@
   import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
-  import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
+  import { targetsFor, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
   import type { ActionId, Category, Job } from './lib/core/types';
   import { download, safeFileName } from './lib/util/format';
   import { confirmAction } from './lib/util/confirm';
@@ -575,10 +575,10 @@
 
   /* --------------------------------------------------- group-level helpers */
 
-  /** Every target one of these files offers. The files of a group can differ (a CSV and a JSON), and a
-      target is only set on the files it fits. */
+  /** Every conversion one of these files offers. The files of a group can differ (a CSV and a JSON), and a
+      target is only set on the files it fits. ZIP, GZIP and checksums for all are in "Convert all to". */
   function groupTargets(items: Job[]): ActionId[] {
-    return [...new Set(items.flatMap(j => cardTargets(j.det.category, j.det.ext)))];
+    return [...new Set(items.flatMap(j => targetsFor(j.det.category, j.det.ext)))];
   }
 
   /* ------------------------------------------------------------- merge */
