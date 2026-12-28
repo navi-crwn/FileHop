@@ -71,6 +71,11 @@ function csvTable(text: string, ext: string): Table {
   return { headers, rows };
 }
 
+/** The longest row. (Math.max(...rows) runs out of stack at some hundred thousand rows.) */
+function widest(rows: unknown[][]): number {
+  return rows.reduce((w, r) => Math.max(w, r?.length ?? 0), 0);
+}
+
 function structuredToTable(value: unknown): Table {
   // array of objects → union of keys, in first-seen order
   if (Array.isArray(value)) {
@@ -89,7 +94,7 @@ function structuredToTable(value: unknown): Table {
     }
     if (value.length && Array.isArray(value[0])) {
       const arrs = value as unknown[][];
-      const width = Math.max(...arrs.map(a => a.length));
+      const width = widest(arrs);
       const headers = Array.from({ length: width }, (_, i) => `column_${i + 1}`);
       return { headers, rows: arrs.map(a => headers.map((_, i) => flattenCell(a[i]))), raw: value };
     }
@@ -157,7 +162,7 @@ function xlsxCell(v: XlsxCell): Cell {
 export function rowsToTable(rows: XlsxCell[][]): Table {
   const [head, ...rest] = rows;
   if (!head) return { headers: [], rows: [] };
-  const width = Math.max(head.length, ...rest.map(r => r.length));
+  const width = widest(rows);
   const headers = uniqHeaders(Array.from({ length: width }, (_, i) => String(xlsxCell(head[i]))));
   return { headers, rows: rest.map(r => headers.map((_, i) => xlsxCell(r[i]))) };
 }

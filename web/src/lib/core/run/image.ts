@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, degrees } from 'pdf-lib';
 import type { Detection, JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
@@ -20,7 +20,7 @@ interface Decoded {
 
 async function decode(file: File, det: Detection): Promise<Decoded> {
   // SVG has no bitmap decoder; it goes through <img>, in the page (see canvas.ts).
-  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+  if (det.mime === 'image/svg+xml') {
     return decodeSvg(file);
   }
   if (det.mime === 'image/x-raw') return decodeRaw(file);
@@ -180,9 +180,18 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   let bytes: Uint8Array;
   let kind: 'jpg' | 'png';
   if (bitmap.width === 0) throw new Error('empty_image');
-  const isJpeg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
-  const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
-  if (isJpeg || isPng) {
+  // by the bytes, not by the name: a PNG called photo.jpg is a PNG
+  const isJpeg = det.mime === 'image/jpeg';
+  let turn = 0;
+  let mirrored = false;
+  if (isJpeg) {
+    // A PDF ignores the way up a camera notes in the JPEG, so the page is turned instead (nothing is
+    // re-encoded). A mirrored picture, which no camera makes, is drawn anew.
+    const o = jpegOrientation(new Uint8Array(await file.arrayBuffer()));
+    turn = ({ 3: 180, 6: 90, 8: 270 } as Record<number, number>)[o] ?? 0;
+    mirrored = o === 2 || o === 4 || o === 5 || o === 7;
+  }
+  if ((isJpeg && !mirrored) || det.mime === 'image/png') {
     bytes = new Uint8Array(await file.arrayBuffer());
     kind = isJpeg ? 'jpg' : 'png';
   } else {
@@ -204,6 +213,7 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   const w = img.width * scale;
   const h = img.height * scale;
   const page = pdf.addPage([pageW, pageH]);
+  if (turn) page.setRotation(degrees(turn));
   page.drawImage(img, { x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h });
   pdf.setProducer('FileHop');
   pdf.setCreator('FileHop — processed in the browser');
