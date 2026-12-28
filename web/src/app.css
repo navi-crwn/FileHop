@@ -962,6 +962,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--h
   --line: light-dark(#dde2f1, #262e4a); --line-2: color-mix(in srgb, var(--line) 80%, var(--text) 20%);
 }
 :root[data-palette="sand"] {
+  --faint: light-dark(#5f6579, #848a9c); /* a step darker in light: this ground is the darkest of the light ones */
   --amber: light-dark(#a8481f, #f3b48c); --amber-soft: light-dark(#b4532a, #f3b8c4); --amber-ink: light-dark(#a8481f, #f3b8c4);
   --accent: var(--amber); --on-accent: light-dark(#ffffff, #1b0f0a); --pal-fg: var(--on-accent);
   --hop-accent: light-dark(#b4532a, #f3b48c); --hop-accent-hover: light-dark(#a8481f, #f8c9a8);
