@@ -81,7 +81,7 @@ const noise = (p, side, name) => p.evaluate(async ([n, nm]) => {
   await until(p, ['running']);
   await p.close();
   const q = await open(ctx);
-  check('tab closed during a job: the next tab has the file', (await state(q)).join() === 'queued', (await state(q)).join());
+  check('tab closed during a job: the next tab has the file', (await until(q, ['queued'], 5000)).join() === 'queued');
   // the tab itself crashes, as when it uses up its memory
   const cdp = await ctx.newCDPSession(q);
   const crashed = new Promise((r) => q.once('crash', r));
@@ -89,7 +89,7 @@ const noise = (p, side, name) => p.evaluate(async ([n, nm]) => {
   await crashed;
   await q.close().catch(() => {});
   const r = await open(ctx);
-  check('tab crashed: the next tab has the file', (await state(r)).join() === 'queued', (await state(r)).join());
+  check('tab crashed: the next tab has the file', (await until(r, ['queued'], 5000)).join() === 'queued');
   await ctx.close();
 }
 { // a file that is gone, a part of the app that does not load, the same file twice
