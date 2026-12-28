@@ -23,6 +23,14 @@ CHROME=/path/to/chrome bash tools/send-e2e.sh --size 128   # two headless Chromi
 
 The browser script needs Go, node and a Chromium; it starts a throwaway server on 127.0.0.1 and installs `playwright-core` into a temporary folder. What it cannot cover: the native save dialog (File System Access), networks that need STUN or TURN, mobile browsers, Firefox, Safari, and files of 1 GiB and more. Those are checked by hand on real devices.
 
+## Checked, 2026-12-28 (production build behind the Go server)
+
+- `npm run matrix`: 36 of 36 in Chromium 159, Firefox 161 and the WebKit engine 27.2, no CSP report, no request to another site. Safari on a Mac or iPhone was not tested.
+- 12 pictures with a real GPS position, camera, XMP, IPTC, comment and embedded preview, to every picture format and PDF in Chromium: 66 results, searched with exiftool and in the unpacked PDFs, nothing left. The turned JPEG stands upright and clean in all three engines.
+- ZIP and GZIP of a 620 MB file, opened with `unzip` and `gzip`: same SHA-256 as the original. Stop during the work takes 0.1 s.
+- A PDF with a password: wrong password, right password, a second target without asking again; nothing of the password in localStorage, sessionStorage or IndexedDB.
+- The Docker image alone, and with the `compose.local.yml` that `install.sh` writes: starts, answers `/healthz`, writes its database.
+
 ## Checked by hand, 2026-11-08 (Chromium 152, production build)
 
 - PNG 240×160 → WebP (105 KB → 1.2 KB), JPEG, PNG, PDF
