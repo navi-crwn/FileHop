@@ -125,7 +125,7 @@ Options:
       --url URL         Public address (default http://localhost:PORT)
       --port N          Port for the built-in server (default $PORT_DEFAULT)
       --run MODE        $RUN_MODES
-      --hub MODE        existing | new | standalone$HUB_NOTE
+      --hub MODE        existing | new$HUB_NOTE
       --hub-url URL     Address of the HOP ID hub (with --hub existing)
       --hub-secret S    Shared app secret (or set HOP_SSO_SECRET in the environment)
       --star / --no-star
@@ -173,7 +173,7 @@ fi
 confirm "Update now? (a copy of the database is saved first)" y || { say "Nothing was changed."; exit 0; }
 
 DBF="$(get_env .env FILEHOP_DB)"; [ -n "$DBF" ] || DBF="$(get_env .env FILEHOP_DATA)/filehop.db"
-case "$DBF" in /data/*) DBF="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)/${DBF#/data/}" ;; esac
+case "$DBF" in /data/*) MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)"; DBF="${MNT:-/data}/${DBF#/data/}" ;; esac
 no_backup() {
   # $1 = what is missing. Without a copy only a person at the keyboard may say "go on".
   warn "$1"

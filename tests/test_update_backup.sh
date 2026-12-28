@@ -11,7 +11,11 @@ git_() { git -c user.name=t -c user.email=t@example.org -c init.defaultBranch=ma
 mkdir "$tmp/bin" "$tmp/nosqlite"
 for t in go npm; do printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/$t"; chmod +x "$tmp/bin/$t"; done
 # a PATH without sqlite3 at all, whatever this machine has
-for t in bash sh env git sed awk grep head date mkdir chmod cp rm dirname mktemp cat uname tr sort ls sleep; do ln -s "$(command -v $t)" "$tmp/nosqlite/$t"; done
+for t in bash sh env; do ln -s "$(command -v $t)" "$tmp/nosqlite/$t"; done
+# these run with the PATH this test was started with, so a wrapper of somebody's own around one still works
+for t in git sed awk grep head date mkdir chmod cp rm dirname mktemp cat uname tr sort ls sleep; do
+  printf '#!/bin/sh\nPATH="%s" exec %s "$@"\n' "$PATH" "$t" >"$tmp/nosqlite/$t"; chmod +x "$tmp/nosqlite/$t"
+done
 
 # setup NAME: a clone that is one commit behind its origin, with a database and a -wal file
 setup() {
@@ -26,6 +30,9 @@ sqlite() { printf '#!/bin/sh\n%s\n' "$1" >"$tmp/bin/sqlite3"; chmod +x "$tmp/bin
 run() { ( cd "$d/app" && PATH="${P:-$tmp/bin:$PATH}" ./update.sh "$@" </dev/null ) >"$tmp/log" 2>&1; code=$?; }
 updated() { [ -f "$d/app/new.txt" ]; }
 copies() { ls "$d/app/backups" 2>/dev/null | wc -l | tr -d ' '; }
+
+docker_paths() { echo 'FILEHOP_DB="/data/filehop.db"' >"$d/app/.env"; printf 'services:\n  filehop:\n    volumes:\n      - "%s:/data"\n' "$d/app/data" >"$d/app/compose.local.yml"; }
+good='case "$2" in .backup*) f="${2#.backup ?}"; cat "$1" >"${f%?}"; exit ;; esac; echo ok'
 
 setup full
 sqlite 'case "$2" in .backup*) f="${2#*\x27}"; echo part >"${f%\x27}"; echo "Error: database or disk is full" >&2; exit 1 ;; esac; echo ok'
@@ -65,13 +72,35 @@ rm -r "$d/app/data"; ( cd "$d/app" && git_ reset -q --hard HEAD~1 )
 run --yes
 check "a database folder that cannot be reached stops the update" "$( [ $code -ne 0 ] && ! updated && echo 1 || echo 0)"
 
-# install.sh copies the database before an app that ran on its own joins a hub: same rule
+setup dockerupdate; docker_paths
+sqlite "$good"; printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"; chmod +x "$tmp/bin/docker"; run --yes
+check "a Docker install: the database in the mounted folder is copied" "$( [ $code -eq 0 ] && updated && grep -q '^database' "$d"/app/backups/*.db && echo 1 || echo 0)"
+( cd "$d/app" && git_ reset -q --hard HEAD~1; rm -rf backups; echo 'services: {}' >compose.local.yml ); run --yes
+check "a Docker install whose data folder is unknown stops" "$( [ $code -ne 0 ] && ! updated && echo 1 || echo 0)"
+
+# install.sh copies the database before an app that ran on its own joins a hub: same rule, and before the hub is
+# touched. The two pieces are taken out of the script: finding the database, and copying it.
+join() {
+  { echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; warn() { echo "$*"; }; die() { echo "$*"; exit 1; }'
+    sed -n 's/^get_env() .*/&/p; /^hub_join_backup() {/,/^}/p' "$root/install.sh"
+    echo "APP=FileHop HOP_SLUG=filehop JOINING=1 DRY=0 DIR=$d/app DATA=$d/app/elsewhere"
+    grep -E '^(JOIN_DB=|case "\$JOIN_DB")' "$root/install.sh"
+    echo 'hub_join_backup; echo went on'; } >"$d/app/join.sh"
+  ( cd "$d/app" && PATH="${P:-$tmp/bin:$PATH}" bash join.sh ) >"$tmp/log" 2>&1; code=$?
+}
+stopped() { [ $code -ne 0 ] && ! grep -q 'went on' "$tmp/log" && [ "$(copies)" = 0 ]; }
 setup join
-sqlite 'echo "Error: database or disk is full" >&2; exit 1'
-{ echo 'set -eu; have() { command -v "$1" >/dev/null 2>&1; }; ok() { echo "$*"; }; die() { echo "$*"; exit 1; }'
-  echo "APP=FileHop HOP_SLUG=filehop JOINING=1 DRY=0 JOIN_DB=$d/app/data/filehop.db"
-  sed -n '/^hub_join_backup() {/,/^}/p' "$root/install.sh"; echo 'hub_join_backup; echo went on'; } >"$d/app/join.sh"
-( cd "$d/app" && PATH="$tmp/bin:$PATH" bash join.sh ) >"$tmp/log" 2>&1; code=$?
-check "install.sh does not join a hub without its copy" "$( [ $code -ne 0 ] && ! grep -q 'went on' "$tmp/log" && [ "$(copies)" = 0 ] && echo 1 || echo 0)"
+sqlite 'echo "Error: database or disk is full" >&2; exit 1'; join
+check "install.sh does not join a hub without its copy" "$(stopped && echo 1 || echo 0)"
+sqlite 'case "$2" in .backup*) exit 0 ;; esac; echo "row 1 missing"'; join
+check "nor with a copy that fails its check" "$(stopped && echo 1 || echo 0)"
+docker_paths; join
+check "a Docker install is copied too (and stops when that fails)" "$(stopped && echo 1 || echo 0)"
+sqlite "$good"; join
+check "a Docker install with a good copy joins" "$( [ $code -eq 0 ] && grep -q 'went on' "$tmp/log" && grep -q '^database' "$d"/app/backups/*.db && echo 1 || echo 0)"
+rm -r "$d/app/backups" "$d/app/compose.local.yml"; join
+check "a Docker install whose data folder is unknown stops" "$(stopped && echo 1 || echo 0)"
+check "the copy comes before the hub is installed or told" "$(awk '/^hub_join_backup /{c=NR} /^  hub_install_new$/{n=NR} /^hub_register /{r=NR} END{exit !(c && c<n && c<r)}' "$root/install.sh" && echo 1 || echo 0)"
+check "no help text offers the standalone mode that is gone" "$(grep -q 'new | standalone' "$root"/install.sh "$root"/update.sh "$root"/uninstall.sh && echo 0 || echo 1)"
 
 [ "$fails" = 0 ] && echo "all good" || { echo "$fails failed"; exit 1; }
