@@ -1,7 +1,7 @@
 /* WebAssembly engines, loaded the first time a file needs them and never before.
    Every engine ships inside this app and is fetched from this same origin, so the
    page still loads nothing from any other site and a file never leaves the tab.
-   Licences are listed in CREDITS.md. */
+   Their licences are listed on the Licences page (App.svelte). */
 
 import heifWasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url';
 import jxlDecWasmUrl from '@jsquash/jxl/codec/dec/jxl_dec.wasm?url';

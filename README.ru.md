@@ -125,7 +125,7 @@ internal/hop         HOP App Protocol v1, the same as NoteHop's
 
 ## Безопасность, лицензия и история
 
-Об уязвимостях сообщайте конфиденциально: [SECURITY.md](SECURITY.md). FileHop распространяется по лицензии MIT ([LICENSE](LICENSE)). Используемые библиотеки: `pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (через jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · шрифты SIL OFL 1.1. Движков под GPL или AGPL нет; libheif (LGPL) лежит отдельным неизменённым файлом, его можно заменить. Что и когда менялось: [CHANGELOG.md](CHANGELOG.md).
+Об уязвимостях сообщайте конфиденциально: [SECURITY.md](SECURITY.md). FileHop распространяется по лицензии MIT ([LICENSE](LICENSE)). Используемые библиотеки: `pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause (через jSquash, Apache-2.0) · `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · шрифты SIL OFL 1.1. Движков под GPL или AGPL нет; libheif (LGPL) лежит отдельным неизменённым файлом, его можно заменить. Что и когда менялось: [CHANGELOG.md](CHANGELOG.md).
 
 ## Собственный хостинг
 

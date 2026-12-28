@@ -68,7 +68,12 @@ func ticket(t *testing.T, claims map[string]any) string {
 
 func signed(t *testing.T, srv *httptest.Server, as, method, path string, body []byte) *http.Response {
 	t.Helper()
-	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(string(body)))
+	return signedURL(t, srv.URL, as, method, path, body)
+}
+
+func signedURL(t *testing.T, base, as, method, path string, body []byte) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(method, base+path, strings.NewReader(string(body)))
 	for k, v := range hop.Headers(as, testSecret, "test", method, path, body) {
 		req.Header[k] = v
 	}
@@ -237,8 +242,9 @@ func TestSignInMeEventsAndLogout(t *testing.T) {
 		t.Fatalf("duplicate event: %v", r)
 	}
 
-	// suspension blocks the next sign-in
-	decode(t, signed(t, srv, "helink", "POST", "/hop/events", []byte(`{"id":"ev-2","type":"account.status","data":{"sub":"42","status":"suspended"}}`)))
+	// a suspension the hub sent after it made the ticket blocks the sign-in with that ticket
+	later := time.Now().Add(time.Minute).Format(time.RFC3339)
+	decode(t, signed(t, srv, "helink", "POST", "/hop/events", []byte(`{"id":"ev-2","type":"account.status","at":"`+later+`","data":{"sub":"42","status":"suspended"}}`)))
 	res = mustGet(t, c, srv.URL+"/auth/sso")
 	loc, _ = url.Parse(res.Header.Get("Location"))
 	claims["state"], claims["jti"] = loc.Query().Get("state"), "t-2"

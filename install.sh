@@ -213,10 +213,20 @@ hub_join_check() {
   JOINING=1
 }
 hub_join_backup() {
-  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] && [ -f "$JOIN_DB" ] || return 0
-  mkdir -p backups && chmod 700 backups
+  [ "${JOINING:-0}" = 1 ] && [ "$DRY" = 0 ] && [ -n "${JOIN_DB:-}" ] || return 0
+  if [ ! -f "$JOIN_DB" ]; then
+    # never started: nothing to copy. A folder this account cannot look into is another matter.
+    if [ -d "$(dirname "$JOIN_DB")" ] && [ -x "$(dirname "$JOIN_DB")" ]; then warn "There is no database at $JOIN_DB yet, so there is nothing to copy."; return 0; fi
+    die "The database at $JOIN_DB cannot be reached from here, so it cannot be copied first. $APP did not join the hub."
+  fi
   local out; out="backups/$HOP_SLUG-before-hub-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'"; else cp "$JOIN_DB" "$out"; fi && chmod 600 "$out" && ok "Database copied to $out before joining the hub"
+  # without a copy there is no way back, so a failed one stops here (the -wal file holds what was saved last)
+  if ! (
+    umask 077; mkdir -p backups && chmod 700 backups || exit 1
+    if have sqlite3; then sqlite3 "$JOIN_DB" ".backup '$out'" && [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" = ok ]
+    else cp "$JOIN_DB" "$out" && { [ ! -f "$JOIN_DB-wal" ] || cp "$JOIN_DB-wal" "$out-wal"; }; fi
+  ); then rm -f "$out" "$out"-*; die "The database could not be copied (see above), so $APP did not join the hub. Free some space or check the permissions of $JOIN_DB, then run this again."; fi
+  ok "Database copied to $out before joining the hub"
 }
 # HUB=new: install the hub (or use the one that is there), without its own app checklist.
 hub_install_new() {
@@ -378,6 +388,8 @@ ask DATA "Where should the database live (sign-ins only; files never reach the s
 hub_questions
 hub_join_check   # an install that ran on its own: say what changes when it joins
 JOIN_DB=""; [ "$JOINING" = 1 ] && JOIN_DB="$(get_env "$DIR/.env" FILEHOP_DB)"
+# in docker the .env has the path inside the container; the file itself is in the folder that is mounted there
+case "$JOIN_DB" in /data/*) MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' "$DIR/compose.local.yml" 2>/dev/null | head -1)"; JOIN_DB="${MNT:-/data}/${JOIN_DB#/data/}" ;; esac
 RUN_DEFAULT=foreground
 choose RUN "How will it run?" "$RUN_DEFAULT" foreground systemd docker none
 if [ "$RUN" = docker ] && [ "$HAVE_DOCKER" = 0 ]; then die "Docker is not available here. Choose foreground or systemd, or install Docker."; fi
@@ -405,12 +417,12 @@ if ! cd "$DIR" 2>/dev/null; then
 fi
 
 # --- 5. The hub ---------------------------------------------------------------------
+hub_join_backup   # first, so that a failed copy leaves the hub and this app as they were
 if [ "$HUB" = new ]; then
   hub_install_new
   hdr "Back to $APP"
 fi
 hub_register   # with the hub on this computer: add this app there (php artisan hop:app-add) and take its secret
-hub_join_backup
 
 # --- 6. Install --------------------------------------------------------------------
 hdr "Installing"

@@ -36,11 +36,18 @@ func (a *App) hopRoutes(m *http.ServeMux) {
 }
 
 // hop checks the signature before anything else runs: 404 not_configured
-// while sign-in is off, 401 for a bad, stale or replayed signature.
+// while sign-in is off, 401 for a bad, stale or replayed signature, 429 past the limits in limits.go. An
+// address that keeps sending bad signatures is refused before its body is read; the calls of the hub and
+// Imperium come from other addresses and are counted per app, so nobody else can use up their room.
 func (a *App) hop(fn hopHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.cfg.SSOEnabled() {
 			hopFail(w, http.StatusNotFound, "not_configured", "single sign-on is not configured on this server")
+			return
+		}
+		from := "hb" + a.limitKey(r)
+		if !a.within(w, from, hopBadPerMin, time.Minute) {
+			hopFail(w, http.StatusTooManyRequests, "rate_limited", "too many refused calls from this address")
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, hopMaxBody))
@@ -55,6 +62,11 @@ func (a *App) hop(fn hopHandler) http.HandlerFunc {
 		}
 		if err := a.nonces.Verify(r, body, app, []string{a.cfg.SSOSecret}, hop.MaxAge); err != nil {
 			hopFail(w, http.StatusUnauthorized, err.Error(), "the request signature was refused")
+			return
+		}
+		a.send.release(from) // a valid call is not a refused one
+		if !a.within(w, "ha"+app, hopCallsPerMn, time.Minute) {
+			hopFail(w, http.StatusTooManyRequests, "rate_limited", "too many calls in a minute")
 			return
 		}
 		fn(w, r, body)
@@ -194,29 +206,38 @@ func (a *App) hopEvent(w http.ResponseWriter, r *http.Request, body []byte) {
 		hopFail(w, http.StatusBadRequest, "bad_request", "an event needs an id and a type")
 		return
 	}
-	first, err := a.db.FirstEvent(e.ID)
-	if err != nil {
-		hopServerErr(w, "event", err)
-		return
-	}
-	if !first {
-		hopOK(w, map[string]any{"duplicate": true})
-		return
-	}
-	res, err := a.applyEvent(e)
-	if errors.Is(err, db.ErrNotFound) {
+	var res map[string]any
+	first, err := a.db.ApplyEvent(e.ID, func(tx db.EventTx) (err error) {
+		res, err = applyEvent(tx, e)
+		return err
+	})
+	switch {
+	case errors.Is(err, db.ErrNotFound):
 		hopOK(w, map[string]any{"ignored": true, "reason": "no such account here"})
-		return
-	}
-	if err != nil {
-		a.db.ForgetEvent(e.ID) // so the hub's retry gets another go
+	case errors.Is(err, db.ErrOlder):
+		hopOK(w, map[string]any{"ignored": true, "reason": err.Error()})
+	case err != nil: // nothing was stored: the hub tries again
 		hopServerErr(w, "event "+e.Type, err)
-		return
+	case !first:
+		hopOK(w, map[string]any{"duplicate": true})
+	default:
+		hopOK(w, res)
 	}
-	hopOK(w, res)
 }
 
-func (a *App) applyEvent(e hopEventBody) (map[string]any, error) {
+// eventTime is when the hub made the event (Unix seconds), 0 when it does not say.
+func eventTime(at string) int64 {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return 0
+	}
+	return t.Unix()
+}
+
+// applyEvent makes the change an event asks for. Retries arrive late and out of order, so a status or a
+// profile older than the one already applied changes nothing. The status is read from account.status only: a
+// profile event queued before a suspension still says "active".
+func applyEvent(tx db.EventTx, e hopEventBody) (map[string]any, error) {
 	var d struct {
 		hopProfile
 		Profile *hopProfile `json:"profile"`
@@ -226,41 +247,29 @@ func (a *App) applyEvent(e hopEventBody) (map[string]any, error) {
 	if d.Profile != nil {
 		p = *d.Profile
 	}
-	sub := p.id()
+	sub, at := p.id(), eventTime(e.At)
 	switch e.Type {
 	case "profile.updated":
 		name := p.DisplayName
 		if name == "" {
 			name = p.Name
 		}
-		return map[string]any{"sub": sub, "updated": true}, a.db.UpdateProfile(sub, clip(p.Email, 254), clip(name, 80))
+		return map[string]any{"sub": sub, "updated": true}, tx.UpdateProfile(sub, clip(p.Email, 254), clip(name, 80), at)
 	case "account.status":
 		status := db.StatusActive
 		if p.Status != "" && p.Status != db.StatusActive {
 			status = db.StatusSuspended
 		}
-		if err := a.db.SetStatus(sub, status); err != nil {
-			return nil, err
-		}
-		if status == db.StatusSuspended {
-			if _, err := a.db.DeleteSessions(sub); err != nil {
-				return nil, err
-			}
-		}
-		return map[string]any{"sub": sub, "status": status}, nil
+		return map[string]any{"sub": sub, "status": status}, tx.SetStatus(sub, status, at)
 	case "account.deleted":
-		return map[string]any{"sub": sub, "deleted": true}, a.db.DeleteUser(sub)
+		return map[string]any{"sub": sub, "deleted": true}, tx.DeleteUser(sub)
 	case "session.revoked":
-		n, err := a.db.DeleteSessions(sub)
-		if err == nil && n == 0 {
-			if _, err2 := a.db.UserBySub(sub); err2 != nil {
-				return nil, err2
-			}
-		}
+		n, err := tx.DeleteSessions(sub)
 		return map[string]any{"sub": sub, "revoked": true, "sessions": n}, err
 	case "app.secret_rotated":
 		// The secret comes from the environment here; nothing to do but acknowledge.
 		return map[string]any{"noted": true}, nil
 	}
+	// Anything newer than this release (api_tokens.revoked: FileHop takes no API keys) is acknowledged.
 	return map[string]any{"ignored": true, "reason": "unknown event type"}, nil
 }

@@ -135,7 +135,8 @@ func (a *App) ssoCallback(w http.ResponseWriter, r *http.Request) {
 		a.authFail(w, r, "suspended")
 		return
 	}
-	u, err := a.db.UpsertUser(t.Sub, clip(t.Email, 254), clip(t.Name, 80))
+	// A fresh ticket is the hub's latest word, so it also lifts a suspension whose "active" event got lost.
+	u, err := a.db.SignIn(t.Sub, clip(t.Email, 254), clip(t.Name, 80), t.Status, t.Iat)
 	if err != nil {
 		log.Printf("sso: %v", err)
 		a.authFail(w, r, "failed")
@@ -295,6 +296,10 @@ func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
 // apiLogout ends only this app's session (the hub's chained logout is the
 // normal way out; this is for a stale cookie or a hub that is down).
 func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
+	if !a.within(w, "lo"+a.limitKey(r), logoutPerMin, time.Minute) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		return
+	}
 	a.endSession(w, r)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

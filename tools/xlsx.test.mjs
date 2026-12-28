@@ -122,3 +122,10 @@ test('sheet names become safe file names', () => {
   assert.equal(data.sheetFileName('../../etc', 1), 'etc');
   assert.equal(data.sheetFileName('...', 2), 'sheet-3');
 });
+
+test('a sheet or a JSON list with very many rows still converts', async () => {
+  const rows = Array.from({ length: 400_000 }, (_, i) => [i, 'x']);
+  assert.equal(data.rowsToTable([['a'], ...rows]).headers.length, 2);
+  const { res } = await convert(new TextEncoder().encode(JSON.stringify(rows)), 'many.json', 'data:csv');
+  assert.equal((await res.blob.text()).split('\n').length, 400_002);
+});

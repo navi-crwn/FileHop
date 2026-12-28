@@ -7,7 +7,7 @@
   import { i18n, guessLocale, chooseLocale, withLang, actionLabel, LOCALES, LOCALE_NAMES } from './lib/i18n/index.svelte';
   import { getPref, setPref } from './lib/util/prefs';
   import { Queue } from './lib/store/queue.svelte';
-  import { snapshotJobs, saveQueue, loadQueue, clearSavedQueue, unsavedResults } from './lib/store/persist';
+  import { snapshotJobs, saveQueue, loadQueue, holdList, forgetLists, unsavedResults } from './lib/store/persist';
   import { Pool, hardwareSlots } from './lib/core/pool';
   import { detectFile } from './lib/core/detect';
   import { cardTargets, actionDef, isAbsorbed, mergeCarrier, mergeMembers, hasTarget, allToChoices, allToAction, allToEligible } from './lib/core/actions';
@@ -224,37 +224,50 @@
     savePrefs();
   });
 
-  /* The kept list: put back on load, written again (debounced) on every change, removed when
-     the list is empty or the setting is off. Nothing is written before the old list is read. */
+  // the settings are the browser's, not the tab's: a change in another tab holds here too
+  function onStorage(e: StorageEvent) {
+    if (e.key === 'filehop-prefs') loadPrefs();
+  }
+
+  /* The kept list (persist.ts): this tab's own is put back on load and written again within 300 ms of every change;
+     it goes when the list is empty or the setting is off. Nothing is written before the old list is read, and
+     /send, which shows no list, never writes one: it would replace the kept list with an empty one. */
   let saveTimer: number | undefined;
+  let kept = true; // false: a reload would lose this list (setting off, over the size limit, no storage)
   $effect(() => {
     void version;
-    const keep = keepQueue;
-    if (restoring) return;
-    clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => { void saveQueue(keep ? snapshotJobs(queue.jobs) : []); }, 300);
+    void keepQueue;
+    if (restoring || sendPage || saveTimer) return; // one that is waiting takes this change along: progress never puts it off
+    saveTimer = window.setTimeout(async () => {
+      saveTimer = undefined;
+      const keep = keepQueue;
+      const list = keep ? snapshotJobs(queue.jobs) : [];
+      kept = (await saveQueue(list)) && list.length === (keep ? queue.jobs.length : 0);
+    }, 300);
   });
 
   onMount(() => {
     void (async () => {
-      if (!sendPage && keepQueue) {
-        const saved = await loadQueue();
-        if (saved.length && queue.jobs.length === 0) {
-          const back = queue.restore(saved);
-          bump();
-          if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
-        }
-      } else if (!keepQueue) {
-        void clearSavedQueue();
+      if (!keepQueue) await forgetLists();
+      else if (sendPage) await holdList();
+      else {
+        const back = queue.restore(await loadQueue());
+        if (back.length) showToast(i18n.t('toast.restored', { n: back.length }));
       }
       restoring = false;
       bump();
     })();
   });
 
+  /** "Keep my list after a reload": switched off, nothing stays stored, of this tab or any other. */
+  function setKeep(v: boolean) {
+    keepQueue = v;
+    if (!v) void forgetLists();
+  }
+
   // results that were never downloaded would be lost: ask before the page goes away
   function onBeforeUnload(e: BeforeUnloadEvent) {
-    if (unsavedResults(queue.jobs) > 0 || (!keepQueue && queue.jobs.length > 0)) {
+    if (unsavedResults(queue.jobs) > 0 || ((!keepQueue || !kept) && queue.jobs.length > 0)) {
       e.preventDefault();
       e.returnValue = '';
     }
@@ -293,10 +306,10 @@
 
   /* --------------------------------------------------------------- helpers */
 
-  function showToast(msg: string) {
+  function showToast(msg: string, ms = 2200) {
     toast = msg;
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => (toast = ''), 2200);
+    toastTimer = window.setTimeout(() => (toast = ''), ms);
   }
 
   /* ------------------------------------------------------------- add files */
@@ -304,14 +317,17 @@
   async function addFiles(files: File[]) {
     if (!files.length) return;
     const wasEmpty = queue.jobs.length === 0;
-    const added = await queue.add(files);
+    let unreadable = 0;
+    const added = await queue.add(files, n => (unreadable = n));
     bump();
     // on the home page the queue appears under the hero: bring it into view the first time
     if (wasEmpty && added.length && !dash && !sendPage) {
       await tick();
       document.getElementById('convert')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
-    if (!added.length) {
+    if (added.length + unreadable === files.length && unreadable) {
+      showToast(i18n.t('toast.unreadable', { n: unreadable }), 6000);
+    } else if (!added.length) {
       showToast(i18n.t('toast.limit', { added: 0, total: files.length }));
     } else if (added.length < files.length) {
       // the 50-file cap is a product rule, not a browser limit: say it plainly
@@ -399,7 +415,7 @@
     if (files.length) {
       // the ring item took the drop: add the files and set the chosen target
       void (async () => {
-        const added = await queue.add(files);
+        const added = await queue.add(files, n => showToast(i18n.t('toast.unreadable', { n }), 6000));
         for (const j of added) {
           queue.setAction(j, id);
         }
@@ -512,7 +528,13 @@
       used.add(name);
       tree[name] = new Uint8Array(await j.result!.blob.arrayBuffer());
     }
-    const zipped = zipSync(tree, { level: 6 });
+    let zipped: Uint8Array;
+    try {
+      zipped = zipSync(tree, { level: 6 });
+    } catch { // no room for one big archive: each file can still be saved on its own
+      showToast(i18n.t('toast.zip_failed'), 6000);
+      return;
+    }
     for (const j of done) j.downloaded = true;
     download(new Blob([zipped as unknown as BlobPart], { type: 'application/zip' }), `filehop-${stamp()}.zip`);
   }
@@ -531,6 +553,7 @@
       if (!yes) return;
     }
     queue.clearAll();
+    void saveQueue([]); // at once, and on /send too, where this tab's kept list is not on screen
     bump();
     showToast(i18n.t('privacy.cleared'));
   }
@@ -580,11 +603,18 @@
     e.dataTransfer?.setData('text/plain', String(i));
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
   }
-  function onMergeDrop(e: DragEvent, i: number) {
+  // only a row of this list: files dropped here go to the page, which adds them
+  function onMergeDragOver(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
     e.preventDefault();
     e.stopPropagation();
-    const from = dragFrom ?? Number(e.dataTransfer?.getData('text/plain'));
-    const job = mergeOrder[from];
+    dragOver = i;
+  }
+  function onMergeDrop(e: DragEvent, i: number) {
+    if (dragFrom === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const job = mergeOrder[dragFrom];
     if (job) moveMerge(job, i);
     dragFrom = null;
     dragOver = null;
@@ -659,6 +689,7 @@
   onkeydown={onKeydown}
   onpointerdown={onPointerDown}
   onbeforeunload={onBeforeUnload}
+  onstorage={onStorage}
   onscroll={closeAccountMenu}
 />
 
@@ -806,7 +837,7 @@
                         draggable="true"
                         class:over={dragOver === i && dragFrom !== i}
                         ondragstart={(e) => onMergeDragStart(e, i)}
-                        ondragover={(e) => { e.preventDefault(); e.stopPropagation(); dragOver = i; }}
+                        ondragover={(e) => onMergeDragOver(e, i)}
                         ondragleave={() => { if (dragOver === i) dragOver = null; }}
                         ondrop={(e) => onMergeDrop(e, i)}
                         ondragend={() => { dragFrom = null; dragOver = null; }}
@@ -1155,7 +1186,7 @@
     autoWorkers={hardwareSlots()}
     {batterySaver}
     {keepQueue}
-    onKeep={(v) => (keepQueue = v)}
+    onKeep={setKeep}
     onWorkers={(n) => (maxWorkers = n)}
     onBattery={(v) => (batterySaver = v)}
     {networkCount}
@@ -1177,8 +1208,9 @@
       <p class="small muted">{i18n.t('licenses.body')}</p>
       <ul>
         <li><b>pdf.js</b> 6.5 — Apache-2.0, Mozilla</li>
+        <li><b>PDFium JBIG2</b> (BSD-3-Clause), <b>OpenJPEG</b> (BSD-2-Clause) and <b>qcms</b> (MIT), via pdf.js — images in PDFs</li>
         <li><b>Foxit standard PDF fonts</b> (via pdf.js) — BSD-3-Clause, PDFium</li>
-        <li><b>OpenJPEG, qcms, PDFium's JBIG2 reader</b> (via pdf.js) — BSD-2-Clause; MIT; BSD-3-Clause and Apache-2.0</li>
+        <li><b>Liberation Sans</b> 2.1.5 — <a href="/vendor/pdfjs/standard_fonts/LICENSE_LIBERATION" target="_blank" rel="noopener">SIL OFL 1.1</a>, Google and Red Hat</li>
         <li><b>pdf-lib</b> 1.17 — MIT</li>
         <li><b>fflate</b> 0.8 — MIT</li>
         <li><b>hash-wasm</b> 4 — MIT</li>

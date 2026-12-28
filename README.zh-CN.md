@@ -125,7 +125,7 @@ internal/hop         HOP App Protocol v1, the same as NoteHop's
 
 ## 安全、许可证与历史
 
-请私下报告安全漏洞：[SECURITY.md](SECURITY.md)。FileHop 采用 MIT 许可证（[LICENSE](LICENSE)）。所用的库：`pdfjs-dist` Apache-2.0 · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（经由 jSquash，Apache-2.0）· `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · 字体 SIL OFL 1.1。不包含任何 GPL 或 AGPL 引擎；libheif（LGPL）作为独立且未修改的文件随附，可以替换。什么时候改了什么：[CHANGELOG.md](CHANGELOG.md)。
+请私下报告安全漏洞：[SECURITY.md](SECURITY.md)。FileHop 采用 MIT 许可证（[LICENSE](LICENSE)）。所用的库：`pdfjs-dist` Apache-2.0 (PDFium JBIG2 BSD-3-Clause, OpenJPEG BSD-2-Clause, `qcms` MIT) · `pdf-lib` MIT · `fflate` MIT · `hash-wasm` MIT · `marked` MIT · `papaparse` MIT · `yaml` ISC · `libheif` LGPL-3.0 · `libjxl` BSD-3-Clause（经由 jSquash，Apache-2.0）· `utif2` MIT · `gifenc` MIT · `read-excel-file` MIT · Svelte MIT · 字体 SIL OFL 1.1。不包含任何 GPL 或 AGPL 引擎；libheif（LGPL）作为独立且未修改的文件随附，可以替换。什么时候改了什么：[CHANGELOG.md](CHANGELOG.md)。
 
 ## 自行托管
 

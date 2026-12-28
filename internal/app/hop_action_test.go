@@ -21,7 +21,7 @@ import (
 
 func seedUserWithSessions(t *testing.T, a *App, sub string, n int) {
 	t.Helper()
-	u, err := a.db.UpsertUser(sub, sub+"@example.org", "User "+sub)
+	u, err := a.db.SignIn(sub, sub+"@example.org", "User "+sub, "active", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

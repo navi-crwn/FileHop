@@ -54,6 +54,7 @@ type sendHub struct {
 	mu    sync.Mutex
 	rooms map[string]*sendRoom
 	win   map[string]*sendWindow
+	swept time.Time        // when stale windows were last dropped
 	now   func() time.Time // replaced in tests; nil means the wall clock
 }
 
@@ -75,6 +76,9 @@ func (h *sendHub) allow(key string, max int, every time.Duration) bool {
 	defer h.mu.Unlock()
 	if h.win == nil {
 		h.win = map[string]*sendWindow{}
+	}
+	if h.clock().Sub(h.swept) > time.Minute {
+		h.sweepLocked()
 	}
 	w := h.win[key]
 	if w == nil || h.clock().Sub(w.start) > every {
@@ -112,8 +116,14 @@ func (h *sendHub) gcLocked() {
 			delete(h.rooms, c)
 		}
 	}
+	h.sweepLocked()
+}
+
+// sweepLocked drops windows that are over (the longest is an hour); the caller holds mu.
+func (h *sendHub) sweepLocked() {
+	h.swept = h.clock()
 	for k, w := range h.win {
-		if now.Sub(w.start) > time.Hour {
+		if h.swept.Sub(w.start) > time.Hour {
 			delete(h.win, k)
 		}
 	}
@@ -273,12 +283,13 @@ func (a *App) sendMax(r *http.Request) int64 {
 
 // POST /api/send/room: opens a room and returns its code.
 func (a *App) sendNewRoom(w http.ResponseWriter, r *http.Request) {
-	if !a.send.allow("mk"+a.clientIP(r), sendMakePerHr, time.Hour) {
+	if !a.within(w, "mk"+a.limitKey(r), sendMakePerHr, time.Hour) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
 		return
 	}
 	code, ok := a.send.create()
 	if !ok {
+		w.Header().Set("Retry-After", "60")
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "busy"})
 		return
 	}
@@ -302,8 +313,11 @@ func (a *App) sendConfig(w http.ResponseWriter, r *http.Request) {
 // GET /api/send/signal (WebSocket). The first message is {"t":"join","code":"123456"};
 // the code is not in the URL so it never reaches access logs.
 func (a *App) sendSignal(w http.ResponseWriter, r *http.Request) {
-	ip := a.clientIP(r)
-	if !a.send.allow("ws"+ip, sendUpgrades, time.Minute) {
+	ip := a.limitKey(r)
+	over := !a.within(w, "ws"+ip, sendUpgrades, time.Minute)
+	// A page cannot see the status of a refused socket, only that it failed. So the first ones past the limit
+	// are opened and closed with a code the page has a message for; after that it is a plain 429.
+	if over && (r.Header.Get("Upgrade") == "" || !a.send.allow("wx"+ip, sendUpgrades, time.Minute)) {
 		http.Error(w, "rate_limited", http.StatusTooManyRequests)
 		return
 	}
@@ -312,6 +326,10 @@ func (a *App) sendSignal(w http.ResponseWriter, r *http.Request) {
 	rc.SetWriteDeadline(time.Time{})
 	c, err := websocket.Accept(w, r, nil) // Origin must equal Host: other sites cannot drive it
 	if err != nil {
+		return
+	}
+	if over {
+		c.Close(websocket.StatusCode(4429), "rate_limited")
 		return
 	}
 	c.SetReadLimit(sendMaxMsg)

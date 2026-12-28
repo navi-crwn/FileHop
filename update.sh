@@ -125,7 +125,7 @@ Options:
       --url URL         Public address (default http://localhost:PORT)
       --port N          Port for the built-in server (default $PORT_DEFAULT)
       --run MODE        $RUN_MODES
-      --hub MODE        existing | new | standalone$HUB_NOTE
+      --hub MODE        existing | new$HUB_NOTE
       --hub-url URL     Address of the HOP ID hub (with --hub existing)
       --hub-secret S    Shared app secret (or set HOP_SSO_SECRET in the environment)
       --star / --no-star
@@ -149,11 +149,11 @@ main() {
 # ---------------------------------------------------------------------------
 # Update FileHop (Go): backup, new code, rebuild.
 # ---------------------------------------------------------------------------
-FORCE=0
+FORCE=0; NOBACKUP=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;;
-    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--dry-run]"; exit 0 ;;
+    -y|--yes) YES=1 ;; --dry-run) DRY=1 ;; --force) FORCE=1 ;; --no-backup) NOBACKUP=1 ;;
+    -h|--help) say "Usage: ./update.sh [--yes] [--force] [--no-backup] [--dry-run]"; say ""; say "  --no-backup   update even when the database cannot be copied first (make your own copy)"; exit 0 ;;
     *) bad "Unknown option: $1"; exit 2 ;;
   esac; shift
 done
@@ -173,13 +173,33 @@ fi
 confirm "Update now? (a copy of the database is saved first)" y || { say "Nothing was changed."; exit 0; }
 
 DBF="$(get_env .env FILEHOP_DB)"; [ -n "$DBF" ] || DBF="$(get_env .env FILEHOP_DATA)/filehop.db"
-case "$DBF" in /data/*) DBF="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)/${DBF#/data/}" ;; esac
-if [ -f "$DBF" ] && [ "$DRY" = 0 ]; then
-  # The copy holds password hashes and keys: private to this user.
-  OLD_UMASK="$(umask)"; umask 077
-  mkdir -p backups; chmod 700 backups; OUT="backups/filehop-$(date +%Y%m%d-%H%M%S).db"
-  if have sqlite3; then sqlite3 "$DBF" ".backup '$OUT'" && ok "Database copied to $OUT"; else cp "$DBF" "$OUT" && ok "Database copied to $OUT"; warn "sqlite3 is not installed, so this was a plain file copy: best done while FileHop is stopped."; fi
-  umask "$OLD_UMASK"
+case "$DBF" in /data/*) MNT="$(sed -n 's#.*"\(.*\):/data".*#\1#p' compose.local.yml 2>/dev/null | head -1)"; DBF="${MNT:-/data}/${DBF#/data/}" ;; esac
+no_backup() {
+  # $1 = what is missing. Without a copy only a person at the keyboard may say "go on".
+  warn "$1"
+  if [ "$NOBACKUP" = 1 ]; then warn "Going on without a database copy (--no-backup)."; return 0; fi
+  if [ "$YES" = 1 ] || [ "$INTERACTIVE" = 0 ]; then die "No database copy could be made, so nothing was changed. Make one yourself and run this again, or run ./update.sh --no-backup to continue without it."; fi
+  confirm "Continue without a database copy?" n || { say "Nothing was changed."; exit 0; }
+}
+backup_sqlite() {
+  local dbf="$1" out why; out="backups/filehop-$(date +%Y%m%d-%H%M%S).db"
+  if ! { mkdir -p backups && chmod 700 backups; }; then no_backup "The folder backups/ cannot be written."; return 0; fi
+  # The copy holds the sign-ins of everybody here: private to this user (umask), also while it is written.
+  if have sqlite3; then
+    if ! why="$(umask 077; sqlite3 "$dbf" ".backup '$out'" 2>&1)"; then rm -f "$out" "$out"-*; no_backup "Copying the database failed: ${why:-sqlite3 gave no reason}"; return 0; fi
+    if [ "$(sqlite3 "$out" 'PRAGMA integrity_check;' 2>/dev/null)" != ok ]; then rm -f "$out" "$out"-*; no_backup "The database copy did not pass its integrity check."; return 0; fi
+  else
+    # the newest changes are in the -wal file until SQLite folds them in: the copy needs both, under the same name
+    warn "sqlite3 is not installed, so this is a plain file copy: best done while FileHop is stopped."
+    if ! why="$(umask 077; { cp "$dbf" "$out" && { [ ! -f "$dbf-wal" ] || cp "$dbf-wal" "$out-wal"; }; } 2>&1)"; then rm -f "$out" "$out"-*; no_backup "Copying the database failed: $why"; return 0; fi
+  fi
+  ok "Database copied to $out"
+}
+if [ "$DRY" = 1 ]; then say "   (dry run) database copy skipped"
+elif [ "$NOBACKUP" = 1 ]; then no_backup "Database copy skipped."
+elif [ -f "$DBF" ]; then backup_sqlite "$DBF"
+elif [ -d "$(dirname "$DBF")" ] && [ -x "$(dirname "$DBF")" ]; then warn "There is no database at $DBF yet, so there is nothing to copy."
+else no_backup "The database at $DBF cannot be reached from here (another user's folder?)."
 fi
 
 git symbolic-ref -q HEAD >/dev/null || die "This checkout is not on a branch. Run:  git checkout main  and try again."

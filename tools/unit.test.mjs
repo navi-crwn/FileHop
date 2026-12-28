@@ -1295,6 +1295,17 @@ test('a ZIP whose header lies about a size is refused, not repacked truncated', 
   assert.throws(() => zip.verifyZipEntries(lying, files), /archive_damaged/);
 });
 
+test('a ZIP that holds a name twice opens with the later entry, as other programs do', async () => {
+  const { zipSync, unzipSync } = await import('fflate');
+  const zipped = zipSync({ 'a.txt': new TextEncoder().encode('old'), 'b.txt': new TextEncoder().encode('newer') });
+  const at = (sig, nth) => { for (let i = 0, k = 0; i < zipped.length - 4; i++) if (new DataView(zipped.buffer, zipped.byteOffset).getUint32(i, true) === sig && k++ === nth) return i; };
+  zipped[at(0x04034b50, 1) + 30] = 0x61; // b.txt is called a.txt, in both places a ZIP writes it
+  zipped[at(0x02014b50, 1) + 46] = 0x61;
+  const files = unzipSync(zipped);
+  assert.equal(new TextDecoder().decode(files['a.txt']), 'newer');
+  assert.doesNotThrow(() => zip.verifyZipEntries(zipped, files));
+});
+
 test('CSV export escapes formula cells', async () => {
   const Papa = require('papaparse');
   const out = Papa.unparse({ fields: ['a'], data: [['=HYPERLINK("http://evil","x")'], ['+1+1'], ['plain']] }, { escapeFormulae: true });
@@ -1478,4 +1489,66 @@ test('the list survives a reload: files and targets come back, results do not, b
   const huge = [{ ...img, size: persist.KEEP_MAX_BYTES + 1 }];
   assert.deepEqual(persist.snapshotJobs(huge), [], 'too big to keep');
   void p1; void p2;
+});
+
+/* ---- cut half-way: files that cannot be read, two drops at once ---- */
+
+test('a folder or a vanished file among the dropped ones is left out, the rest still comes in', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const gone = { name: 'folder', size: 4096, slice: () => ({ arrayBuffer: async () => { throw new DOMException('gone', 'NotFoundError'); } }) };
+  let bad = 0;
+  const added = await q.add([pdfFile('a.pdf'), gone, pdfFile('b.pdf')], n => { bad = n; });
+  assert.deepEqual(added.map(j => j.name), ['a.pdf', 'b.pdf']);
+  assert.equal(bad, 1);
+});
+
+test('two drops at the same moment together stay within the limit', async () => {
+  const q = new Queue(new Pool(), { onChange: () => {} });
+  const many = (p) => Array.from({ length: 30 }, (_, i) => pdfFile(`${p}${i}.pdf`));
+  const [a, b] = await Promise.all([q.add(many('a')), q.add(many('b'))]);
+  assert.equal(q.jobs.length, 50);
+  assert.equal(a.length + b.length, 50);
+});
+
+test('the same file twice is two cards that convert apart', async () => {
+  const { pool, q, jobs } = await queueWith(['a.pdf', 'a.pdf']);
+  assert.notEqual(jobs[0].id, jobs[1].id);
+  q.setAction(jobs[0], 'hash:md5');
+  q.setAction(jobs[1], 'hash:md5');
+  const all = q.runAll();
+  q.cancel(jobs[0]);
+  pool.calls[1].resolve({ blob: new Blob(['x']), name: 'a.md5.txt', size: 1, saving: 0 });
+  await all;
+  assert.deepEqual(jobs.map(j => j.status), ['canceled', 'done']);
+});
+
+test('a part of the app that did not load is not called a damaged file', () => {
+  for (const e of ['engine_missing:/assets/x.wasm', 'Failed to fetch dynamically imported module: https://x/assets/pdf-1.js',
+    'error loading dynamically imported module: https://x/a.js', 'Importing a module script failed.']) {
+    assert.equal(errors.errorInfo(e, 'pdf', 'a.pdf').key, 'err.engine_missing', e);
+  }
+  assert.equal(errors.errorInfo('file_unreadable', 'pdf', 'a.pdf').key, 'err.file_unreadable');
+});
+
+test('the stand-in for Helvetica and Arial is the OFL release, with its licence beside it', async () => {
+  // GPL files of pdfjs-dist must not slip back in with an update of the library
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [new URL('../web/scripts/copy-pdfjs-assets.mjs', import.meta.url).pathname]);
+  const out = new URL('../web/public/vendor/pdfjs/standard_fonts/', import.meta.url);
+  const faces = readdirSync(out).filter(f => f.startsWith('Liberation'));
+  assert.deepEqual(faces.sort(), readdirSync(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).filter(f => f.startsWith('Liberation')).sort());
+  assert.equal(faces.length, 4);
+  for (const f of faces) {
+    const names = readFileSync(new URL(f, out)).toString('latin1').replace(/\0/g, '');
+    assert.match(names, /Version 2\.1\.5/, f);
+    assert.match(names, /SIL Open Font License/, f);
+  }
+  const licence = readFileSync(new URL('LICENSE_LIBERATION', out), 'utf8');
+  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(licence, /Reserved Font Name Liberation/);
+  assert.doesNotMatch(licence, /GNU/);
+  // the image decoders come along with their licences; QuickJS, which runs a PDF's own scripts, does not
+  const wasm = readdirSync(new URL('../wasm/', out));
+  assert.deepEqual(wasm.filter(f => !f.startsWith('LICENSE')).sort(), ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm']);
+  assert.ok(['LICENSE_JBIG2', 'LICENSE_OPENJPEG', 'LICENSE_QCMS'].every(f => wasm.includes(f)));
 });

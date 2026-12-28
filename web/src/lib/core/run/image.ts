@@ -2,7 +2,6 @@ import { PDFDocument } from 'pdf-lib';
 import type { Detection, JobResult } from '../types';
 import { baseName } from '../detect';
 import { throwIfAborted, type RunCtx } from '../run';
-import { AVIF_ENCODABLE } from '../features';
 import { decodeSvg, makeCanvas, context2d, encodeCanvas } from '../canvas';
 import { decodeHeic, decodeJxl, decodeTiff, encodeJxl, encodeGif, type Pixels } from '../engines';
 import { findEmbeddedJpegs, jpegOrientation, tiffOrientation, orientationMatrix } from '../raw';
@@ -20,7 +19,7 @@ interface Decoded {
 
 async function decode(file: File, det: Detection): Promise<Decoded> {
   // SVG has no bitmap decoder; it goes through <img>, in the page (see canvas.ts).
-  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+  if (det.mime === 'image/svg+xml') {
     return decodeSvg(file);
   }
   if (det.mime === 'image/x-raw') return decodeRaw(file);
@@ -134,10 +133,6 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
 
   const mime = MIME[target];
   if (!mime) throw new Error(`unsupported_target:${target}`);
-  if (target === 'avif' && !AVIF_ENCODABLE) {
-    // an error, not a PNG quietly named .avif
-    throw new Error('avif_not_supported');
-  }
 
   const { bitmap } = await decode(file, det);
   throwIfAborted(signal);
@@ -161,7 +156,8 @@ export async function runImage(ctx: RunCtx): Promise<JobResult> {
     blob = new Blob([bytes as unknown as BlobPart], { type: mime });
   } else {
     blob = await encodeCanvas(canvas, mime, target === 'png' ? 100 : quality);
-    if (blob.type !== mime) throw new Error(`encoder_missing:${mime}`);
+    // a browser that cannot write a format hands back a PNG: an error, not a PNG quietly named .avif
+    if (blob.type !== mime) throw new Error(target === 'avif' ? 'avif_not_supported' : `encoder_missing:${mime}`);
   }
   bitmap.close?.();
 
@@ -181,11 +177,23 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
   onProgress(0.4, 'encode');
 
   // The picture always goes through the canvas, never the file's own bytes: a JPEG put in the PDF as it is
-  // keeps its GPS position, camera and thumbnail, and lies on its side when the phone wrote only a rotation tag.
+  // keeps its GPS position, camera and thumbnail. The way up that a phone notes in the same place is applied
+  // first (decode asks for it), so the picture stands upright and the note can go with the rest.
   // PNG stays PNG, so sharp edges and transparency survive; everything else becomes a JPEG.
   if (bitmap.width === 0) throw new Error('empty_image');
   const png = det.mime === 'image/png';
-  const canvas = drawTo(bitmap, bitmap.width, bitmap.height, png ? undefined : '#ffffff');
+  let shrink = 1;
+  let canvas: ReturnType<typeof drawTo> | undefined;
+  while (!canvas) {
+    try {
+      canvas = drawTo(bitmap, Math.max(1, Math.round(bitmap.width * shrink)), Math.max(1, Math.round(bitmap.height * shrink)), png ? undefined : '#ffffff');
+    } catch (e) {
+      // more pixels than this browser can draw (older iPhones stop at 16 megapixels): a little smaller is
+      // still far more than an A4 page can show
+      if (shrink < 0.05) throw e;
+      shrink *= 0.8;
+    }
+  }
   const mime = png ? 'image/png' : 'image/jpeg';
   const blob = await encodeCanvas(canvas, mime, 92);
   if (blob.type !== mime) throw new Error(`encoder_missing:${mime}`);
@@ -213,6 +221,7 @@ async function imageToPdf(ctx: RunCtx): Promise<JobResult> {
     blob: new Blob([out as unknown as BlobPart], { type: 'application/pdf' }),
     name: `${baseName(file.name)}.pdf`,
     size: out.length,
-    saving: 0
+    saving: 0,
+    note: `${canvas.width}×${canvas.height}`
   };
 }

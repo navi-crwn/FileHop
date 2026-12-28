@@ -9,6 +9,8 @@ npm run check        # svelte-check
 go test ./...        # server: headers, routes, sign-in, tickets, account events, /hop/* signatures
 npm run fixtures     # testdata/: real PNG, JPEG, HEIC, JPEG XL, 3-page PDF, CSV, JSON, YAML, MD, ZIP, hand-written TIFF, a synthetic camera RAW and hostile files
 npm run matrix -- http://localhost:8095   # 22 conversions in Chromium, WebKit and Firefox
+node tools/tabs-e2e.mjs http://localhost:8095   # the kept list with several tabs (needs playwright-core, see the file)
+node tools/queue-e2e.mjs http://localhost:8095  # stop, reload, crash, missing file or engine during a conversion
 ```
 
 ## /send (peer to peer)
