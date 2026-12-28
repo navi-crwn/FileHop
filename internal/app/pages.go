@@ -144,22 +144,22 @@ const (
 // for a bare request and "?"+route for an explicit one.
 const unindexedKey = "!"
 
-// buildPages is the shell as each public route is served, per language (lang -> key -> page). The
-// site's address is the one index.html already states; without it the shell is served as it is.
-func buildPages(index []byte, hub, version string) map[string]map[string][]byte {
-	m := pageOriginRe.FindSubmatch(index)
-	if m == nil {
+// buildPages is the shell as each public route is served, per language (lang -> key -> page), with
+// the address of this installation (origin.go). An index.html that states no address is served as it is.
+func buildPages(index []byte, origin, hub, version string) map[string]map[string][]byte {
+	if !pageOriginRe.Match(index) {
 		return nil
 	}
+	index = siteIndex(index, origin)
 	out := map[string]map[string][]byte{}
 	for _, lang := range changeLocales {
 		dict := appStrings(lang)
 		out[lang] = map[string][]byte{}
 		for _, p := range publicPages {
-			out[lang][p.Path] = renderPage(index, string(m[1]), p, lang, dict, modeBare, hub, version)
-			out[lang]["?"+p.Path] = renderPage(index, string(m[1]), p, lang, dict, modeExplicit, hub, version)
+			out[lang][p.Path] = renderPage(index, origin, p, lang, dict, modeBare, hub, version)
+			out[lang]["?"+p.Path] = renderPage(index, origin, p, lang, dict, modeExplicit, hub, version)
 		}
-		out[lang][unindexedKey] = renderPage(index, string(m[1]), publicPages[0], lang, dict, modeUnindexed, hub, version)
+		out[lang][unindexedKey] = renderPage(index, origin, publicPages[0], lang, dict, modeUnindexed, hub, version)
 	}
 	return out
 }
@@ -193,8 +193,8 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	}
 
 	links := `<link rel="canonical" href="` + canon + `">`
-	if mode == modeUnindexed {
-		links = "" // not a page: no canonical, no alternates (it answers 404)
+	if mode == modeUnindexed || origin == "" {
+		links = "" // not a page (it answers 404), or no public address: no canonical, no alternates
 	} else {
 		links += hreflangHTML(origin, p.Path)
 	}
@@ -204,7 +204,7 @@ func renderPage(index []byte, origin string, p publicPage, lang string, dict map
 	} else {
 		head = links + "\n" + head
 	}
-	if p.App && mode != modeUnindexed {
+	if p.App && mode != modeUnindexed && origin != "" {
 		head += "\n" + appData(b, origin)
 	}
 	b = bytes.Replace(b, []byte("</head>"), []byte(head+"\n</head>"), 1)

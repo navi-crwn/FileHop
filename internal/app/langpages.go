@@ -38,8 +38,12 @@ type hreflangLink struct {
 	URL  template.URL
 }
 
-// hreflangLinks are the nine alternates in the family order, then x-default at the bare address.
+// hreflangLinks are the nine alternates in the family order, then x-default at the bare address; none without
+// a public address.
 func hreflangLinks(origin, path string) []hreflangLink {
+	if origin == "" {
+		return nil
+	}
 	out := make([]hreflangLink, 0, len(changeLocales)+1)
 	for _, l := range changeLocales {
 		out = append(out, hreflangLink{l, template.URL(langAddress(origin, path, l))})
@@ -58,10 +62,7 @@ func hreflangHTML(origin, path string) string {
 // sitemap lists every public page once, at its bare address, with the nine alternates and x-default.
 func (a *App) sitemap(w http.ResponseWriter, r *http.Request) {
 	origin := a.origin
-	if origin == "" {
-		origin = strings.TrimRight(a.cfg.BaseURL, "/")
-	}
-	if origin == "" {
+	if origin == "" { // no address people outside can open: nothing to list
 		http.NotFound(w, r)
 		return
 	}

@@ -34,7 +34,7 @@ func newTestApp(t *testing.T, sso bool) (*App, *httptest.Server) {
 		"vendor/pdf.worker.min.mjs": {Data: []byte("export {}")},
 		"hop-ui/v5/hop-ui.js":       {Data: []byte("window.HopUI={}")},
 	}
-	cfg := Config{Version: "test", SSOClient: "filehop", HopClients: []string{"imperium", "helink"}}
+	cfg := Config{Version: "test", BaseURL: siteOrigin, SSOClient: "filehop", HopClients: []string{"imperium", "helink"}}
 	if sso {
 		cfg.SSOURL = "https://hub.example.org"
 		cfg.SSOSecret = testSecret
