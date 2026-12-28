@@ -2,7 +2,7 @@
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp"><img src="docs/readme/hero-light.webp" alt="A página inicial do FileHop: o título 'Converta qualquer coisa, e nada sai deste dispositivo' ao lado da área para soltar arquivos" width="100%"></picture></p>
 
-<p align="center"><b>Qualquer arquivo, qualquer formato, no seu dispositivo.</b><br>O FileHop converte imagens, PDFs, tabelas, textos e arquivos compactados no seu navegador. Nada é enviado.</p>
+<p align="center"><b>Qualquer arquivo, qualquer formato, no seu dispositivo.</b><br>O FileHop converte imagens, PDFs, tabelas, textos e arquivos compactados no seu navegador. Nada é enviado, com uma exceção opcional que você mesmo inicia (veja abaixo).</p>
 
 <p align="center">
   <a href="https://file.hel.ink"><b>Experimente online</b></a> ·
@@ -17,13 +17,14 @@
 <p align="center"><sub>Um único binário Go · a conversão acontece na aba do navegador · 9 idiomas · sem anúncios, sem rastreadores · gratuito e de código aberto (MIT)</sub></p>
 
 > [!IMPORTANT]
-> O FileHop não tem botão de upload porque não existe upload. Os arquivos são abertos pela File API do navegador, convertidos dentro da aba com o seu próprio processador e devolvidos como download. O servidor só entrega o app e, se você entrar, guarda a sua sessão do HOP ID. Ele nunca recebe um arquivo.
+> O FileHop não tem botão de upload porque não existe upload. Os arquivos são abertos pela File API do navegador, convertidos dentro da aba com o seu próprio processador e devolvidos como download. O servidor só entrega o app e, se você entrar, guarda a sua sessão do HOP ID. Ele nunca recebe um arquivo, com uma exceção: se quem administra o servidor ativou “Salvar no PixelHop” e você entrou na sua conta, um botão em uma imagem ou PDF pronto envia só aquele resultado, pelo servidor, para a sua biblioteca do PixelHop depois que você confirma (a página avisa ali mesmo). O FileHop não fica com ele.
 
 O FileHop é um conversor de arquivos que você pode hospedar por conta própria. Solte os arquivos na página, escolha um formato em cada cartão (ou um para o grupo todo), clique em Converter e baixe. Ele é para quem:
 
 - precisa de um PNG em WebP, de uma digitalização em PDF ou de um PDF separado em páginas, sem entregar o arquivo a um site,
 - quer transformar CSV em JSON ou YAML (e vice-versa) sem abrir uma planilha,
-- quer ver o que tem dentro de um ZIP, ou conferir o SHA-256 de um arquivo, num computador em que não pode instalar programas.
+- quer ver o que tem dentro de um ZIP, ou conferir o SHA-256 de um arquivo, num computador em que não pode instalar programas,
+- quer passar um arquivo de um dispositivo para outro sem fazer upload: abra “Enviar para outro dispositivo” e digite o código de seis dígitos no outro dispositivo.
 
 A instalação é um único comando. O script verifica o seu computador, faz algumas perguntas e pode conectar o FileHop a um hub de contas HOP ID:
 
@@ -38,25 +39,26 @@ A partir de um clone: `./install.sh`. Atualize com `./update.sh` e remova com `.
 | Categoria | Entrada | Saída |
 |---|---|---|
 | Imagens | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
-| PDF | PDF | juntar, dividir (ZIP), girar, selecionar páginas, páginas → PNG/JPEG (ZIP), informações do documento (JSON) |
+| PDF | PDF | juntar, dividir (ZIP), girar, selecionar páginas; páginas → PNG/JPEG (ZIP) e informações do documento (JSON), também de um PDF com senha |
 | Dados | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | Texto | Markdown, HTML, texto simples | HTML, Markdown, texto simples |
 | Arquivos compactados | ZIP, TAR, GZIP | ZIP (recompactado), GZIP, listagem (JSON) |
-| Qualquer coisa | qualquer arquivo | SHA-256, BLAKE3, MD5 |
+| Qualquer coisa | qualquer arquivo | ZIP, GZIP, SHA-256, BLAKE3, MD5 |
 
 \* A saída em AVIF só aparece quando o codificador do próprio navegador consegue gravá-la. Quando não consegue, o Canvas devolve um PNG sem avisar, então o FileHop confere o resultado e esconde esse formato em vez de entregar um arquivo com o rótulo errado.
 
 † O RAW de câmera (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF, PEF, SRW) é convertido a partir da prévia JPEG que a câmera guardou no arquivo, não revelado a partir dos dados do sensor. HEIC e JPEG XL são lidos por motores WebAssembly (libheif, libjxl) carregados só quando um arquivo assim é solto; o HEIC é somente lido. A saída GIF mantém um quadro, até 256 cores.
 
-**Ainda não disponível:** DOCX e LaTeX (precisam do pandoc, GPL), RAR e 7z, vídeo e áudio. O app diz isso abertamente na seção de formatos, em vez de fingir que suporta.
+**Ainda não disponível:** arquivos do Word, do PowerPoint e OpenDocument, LaTeX, arquivos RAR e 7z, vídeo e áudio.
 
-Testado em 2026-11-08 no Chromium 158, no Firefox 159 e no motor WebKit (22 conversões em cada um, todas aprovadas). O Safari no Mac ou no iPhone ainda não foi testado. Detalhes: [docs/TESTING.md](docs/TESTING.md).
+Testado em 2026-12-28 no Chromium 159, no Firefox 161 e no motor WebKit 27.2 (36 conversões em cada um, todas aprovadas). O Safari no Mac ou no iPhone ainda não foi testado. Detalhes: [docs/TESTING.md](docs/TESTING.md).
 
 ## O que o servidor vê
 
 - Os arquivos do próprio app (HTML, scripts, fontes). Toda requisição é da mesma origem; a página não carrega nada de nenhum outro site.
 - Se você entrar com o HOP ID: o seu número HOP ID, nome e e-mail, além de um cookie de sessão. Sair, ou ser desconectado pelo hub, apaga a sessão.
-- Nunca um arquivo, um nome de arquivo ou um resultado de conversão.
+- Nunca um arquivo, um nome de arquivo ou um resultado de conversão, exceto o que você mesmo envia com “Salvar no PixelHop” (só quando está ativado e você entrou na conta): esse arquivo fica na memória enquanto dura o envio, é assinado em seu nome, repassado ao PixelHop e esquecido. O FileHop nunca o grava em disco nem nos logs. (A requisição ao PixelHop leva o nome do arquivo, porque ele faz parte do caminho assinado; a requisição ao FileHop leva o nome em um cabeçalho, não no endereço.)
+- Em `/send` (um arquivo direto de um dispositivo para outro): um código de sala de seis dígitos que dura pouco, as descrições de sessão dos dois dispositivos por alguns segundos enquanto eles se conectam, e os endereços IP deles. Depois disso os dispositivos conversam direto, sem o servidor; o arquivo, o nome e o tamanho nunca chegam a ele. O arquivo viaja criptografado entre os dois navegadores, e o FileHop não o examina. Você pode enviar arquivos de até 2 GB, ou 4 GB quando entrou na conta.
 
 A página roda com isolamento entre origens (`Cross-Origin-Embedder-Policy: require-corp`) e uma Content Security Policy rígida: sem scripts inline, sem `eval`, sem hosts de terceiros.
 
@@ -85,15 +87,15 @@ O `npm run local` roda o servidor de verdade junto com o `tools/hubstub`, um peq
 
 ## Perguntas frequentes
 
-**Meu arquivo é enviado para algum lugar?** Não. Abra a aba Rede nas ferramentas de desenvolvedor do navegador enquanto uma conversão roda: ela continua vazia.
+**Meu arquivo é enviado para algum lugar?** Não. Abra a aba Rede nas ferramentas de desenvolvedor do navegador enquanto uma conversão roda: você vê partes do app chegando deste site, e nenhum arquivo saindo. Só “Salvar no PixelHop” e “Enviar para outro dispositivo” movem um arquivo, e só quando você os usa.
 
-**Preciso de uma conta?** Não. Tudo funciona sem conta. Por enquanto o HOP ID só acrescenta o menu da conta; predefinições sincronizadas virão depois.
+**Preciso de uma conta?** Não. Todas as conversões funcionam sem conta. Um HOP ID acrescenta um painel, o envio de arquivos de até 4 GB em vez de 2 GB e “Salvar no PixelHop” onde estiver ativado.
 
-**Qual o tamanho máximo de um arquivo?** O que a memória do seu navegador aguentar. O FileHop estima a memória que uma tarefa vai usar antes de começar e avisa quando um arquivo é grande demais para este dispositivo. Cada lote tem limite de 50 arquivos.
+**Qual o tamanho máximo de um arquivo?** O que a memória do seu navegador aguentar. O FileHop estima, antes de começar, a memória que uma conversão vai usar. Quando um arquivo é grande demais, o cartão diz até que tamanho aquela conversão funciona neste navegador. As somas de verificação funcionam com arquivos de qualquer tamanho. Uma lista aceita até 50 arquivos.
 
 **Por que o AVIF não aparece no meu computador?** O seu navegador não consegue gravar AVIF. O FileHop só oferece formatos que ele realmente consegue gerar.
 
-**As conversões são seguras para arquivos de origem desconhecida?** O FileHop trata todo arquivo como hostil: arquivos compactados são medidos antes de serem extraídos (bombas zip e caminhos `../` são recusados), o SVG é desenhado por um elemento de imagem que nunca executa scripts, e os PDFs são lidos com o pdf.js, que não executa o JavaScript do documento.
+**As conversões são seguras para arquivos de origem desconhecida?** O FileHop trata todo arquivo como hostil: arquivos compactados são medidos antes ou durante a extração (bombas zip e caminhos `../` são recusados), o SVG é desenhado por um elemento de imagem que nunca executa scripts, e os PDFs são lidos com o pdf.js, que não executa o JavaScript do documento.
 
 ## Por dentro
 
@@ -115,10 +117,11 @@ internal/db          SQLite: accounts, sessions, handled event ids (no files)
 internal/hop         HOP App Protocol v1, the same as NoteHop's
 ```
 
-- **O tipo vem dos bytes.** Primeiro os magic bytes, depois a extensão. Um JPEG renomeado para `.txt` abre do mesmo jeito, e o cartão mostra "Nome ≠ conteúdo".
+- **O tipo vem dos bytes.** Primeiro os magic bytes, depois a extensão. Um JPEG renomeado para `.txt` abre do mesmo jeito, e o cartão mostra "Tipo diferente do nome".
 - **Uma tarefa, um worker.** O pool deixa um núcleo livre para a página, cai para 2 workers em celulares e aparelhos com pouca memória e pode ser fixado em 1 nas configurações.
 - **O trabalho de Canvas vai para a página quando é preciso.** O SVG precisa de um `<img>`, e navegadores sem `OffscreenCanvas` (Safari antes do 16.4) não conseguem desenhar num worker, então essas tarefas ocupam uma vaga na thread principal.
-- **Nada é baixado em tempo de execução.** O motor inteiro está no bundle (cerca de 236 KB com gzip para a parte do worker, 45 KB para a página).
+- **Nada vem de outro site.** O conversor tem cerca de 240 KB com gzip e a página, 72 KB. Os motores maiores (PDF, HEIC, JPEG XL) são carregados deste servidor na primeira vez que um arquivo precisa deles.
+- **O `/send` é ponto a ponto.** Canal de dados WebRTC, um único canal ordenado e confiável, mensagens de 16 KB com dois níveis de contrapressão, SHA-256 conferido antes de oferecer o arquivo para salvar, e um número de seis dígitos que as duas pessoas comparam (fixado antes do handshake, para que o servidor de sinalização não possa escolher um certificado depois de ver o verdadeiro). Variáveis de ambiente opcionais: `FILEHOP_TRUST_PROXY=1` atrás do nginx, `FILEHOP_STUN_URLS` para STUN. Sem TURN: se dois dispositivos não conseguem se conectar, eles são avisados.
 - **Para a família:** `/hop/health`, `/hop/manifest`, `/hop/stats`, `/hop/users/{sub}` e `/hop/events` respondem a chamadas assinadas do painel de controle Imperium e do hub.
 
 Tipografia: Inter para o texto, Instrument Serif itálico para a frase de destaque, JetBrains Mono para nomes de arquivo e hashes, todas incluídas em `web/public/hop-fonts/`. Idiomas: `en, zh-CN, de, id, ja, pt-BR, es, fr, ru` em `web/src/lib/i18n/`; o `npm run lint:i18n` mantém todos em sincronia.
@@ -136,7 +139,7 @@ Tudo o que o FileHop precisa está em repositórios públicos: nenhum repositór
 | --- | --- | --- |
 | [HEL.ink](https://github.com/navi-crwn/HEL.ink) (hub, HOP ID) | Opcional: adiciona “Entrar com HOP ID” | Contas e login para todos os apps |
 | [Imperium](https://github.com/navi-crwn/Imperium) | Opcional | Painel de administração de toda a família; precisa do hub |
-| Fontes e blocos da família | Nada a instalar: carregados de `hel.ink/hop-assets` | Sem hel.ink: fontes do sistema, sem blocos flutuantes |
+| Fontes e blocos da família | Nada a instalar: fazem parte do FileHop | Funciona igual sem o hel.ink |
 
 - **Ordem de instalação**: o `./install.sh` pergunta se o FileHop deve entrar num hub HOP que você já tem (`--hub existing`) ou instalar o [hub](https://github.com/navi-crwn/HEL.ink) junto com o FileHop (`--hub new`). Instalar o FileHop sozinho não é mais oferecido.
 - **Configuração mínima**: `FILEHOP_BASE_URL`; com o hub: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`.

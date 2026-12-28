@@ -2,7 +2,7 @@
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp"><img src="docs/readme/hero-light.webp" alt="FileHop 首页：标题“什么都能转换，什么都不离开这台设备”，旁边是拖放区" width="100%"></picture></p>
 
-<p align="center"><b>任何文件，任何格式，就在你的设备上。</b><br>FileHop 在浏览器里转换图片、PDF、表格、文本和压缩包。不上传任何东西。</p>
+<p align="center"><b>任何文件，任何格式，就在你的设备上。</b><br>FileHop 在浏览器里转换图片、PDF、表格、文本和压缩包。不上传任何东西，唯一的例外是由你自己启动的一项可选功能（见下文）。</p>
 
 <p align="center">
   <a href="https://file.hel.ink"><b>在线试用</b></a> ·
@@ -17,13 +17,14 @@
 <p align="center"><sub>一个 Go 可执行文件 · 转换在浏览器标签页里完成 · 9 种语言 · 无广告、无跟踪 · 免费开源（MIT）</sub></p>
 
 > [!IMPORTANT]
-> FileHop 没有上传按钮，因为根本没有上传。文件通过浏览器的 File API 打开，在标签页里用你自己的 CPU 转换，再以下载的形式交还给你。服务器只负责发送应用本身，如果你登录了，再保存你的 HOP ID 会话。它从不接收任何文件。
+> FileHop 没有上传按钮，因为根本没有上传。文件通过浏览器的 File API 打开，在标签页里用你自己的 CPU 转换，再以下载的形式交还给你。服务器只负责发送应用本身，如果你登录了，再保存你的 HOP ID 会话。它从不接收任何文件，只有一个例外：如果服务器管理员开启了“保存到 PixelHop”，而且你已登录，那么在完成的图片或 PDF 上按下按钮并确认后，这一个结果会经由服务器发送到你的 PixelHop 图库（页面会在同一处说明）。FileHop 不会保留它。
 
 FileHop 是一个可以自己部署的文件转换器。把文件拖到页面上，在每张卡片上选一个格式（或者给整组选一个），点“转换”，然后下载。它适合这些人：
 
 - 需要把 PNG 转成 WebP、把扫描件转成 PDF，或把 PDF 拆成单页，又不想把文件交给某个网站，
 - 想把 CSV 转成 JSON 或 YAML（或者反过来），却不想打开电子表格，
-- 想看看 ZIP 里有什么，或核对文件的 SHA-256，而手头的电脑又不能装软件。
+- 想看看 ZIP 里有什么，或核对文件的 SHA-256，而手头的电脑又不能装软件，
+- 想把文件从一台设备传到另一台，又不想上传：打开“发送到另一台设备”，在另一台设备上输入六位数代码。
 
 一条命令就能安装。脚本会检查你的电脑，问几个问题，还可以把 FileHop 连接到 HOP ID 账户中心：
 
@@ -38,25 +39,26 @@ curl -fsSL https://raw.githubusercontent.com/navi-crwn/FileHop/main/install.sh |
 | 类别 | 输入 | 输出 |
 |---|---|---|
 | 图片 | PNG, JPEG, WebP, AVIF\*, GIF, BMP, TIFF, ICO, SVG, HEIC, JPEG XL, RAW† | WebP, AVIF\*, JPEG, PNG, JPEG XL, GIF, PDF |
-| PDF | PDF | 合并、拆分（ZIP）、旋转、选取页面、页面 → PNG/JPEG（ZIP）、文档信息（JSON） |
+| PDF | PDF | 合并、拆分（ZIP）、旋转、选取页面；页面 → PNG/JPEG（ZIP）和文档信息（JSON）也适用于有密码的 PDF |
 | 数据 | CSV, TSV, JSON, YAML, XLSX | CSV, TSV, JSON, YAML |
 | 文本 | Markdown, HTML, 纯文本 | HTML, Markdown, 纯文本 |
 | 压缩包 | ZIP, TAR, GZIP | ZIP（重新打包）、GZIP、文件列表（JSON） |
-| 任何文件 | 任意文件 | SHA-256, BLAKE3, MD5 |
+| 任何文件 | 任意文件 | ZIP, GZIP, SHA-256, BLAKE3, MD5 |
 
 \* 只有当浏览器自带的编码器能写出 AVIF 时，才会提供 AVIF 输出。Canvas 写不出来时会悄悄返回一张 PNG，所以 FileHop 会检查结果，宁可隐藏这个目标格式，也不会给你一个标错格式的文件。
 
 † 相机 RAW（CR2、CR3、NEF、ARW、DNG、ORF、RW2、RAF、PEF、SRW）是从相机存入文件的 JPEG 预览转换而来，并非用传感器数据冲洗。HEIC 与 JPEG XL 由 WebAssembly 引擎（libheif、libjxl）读取，只在放入这类文件时才加载；HEIC 只读取。GIF 输出只保留一帧，最多 256 色。
 
-**暂时还不支持：** DOCX 和 LaTeX（需要 pandoc，GPL 许可）、RAR 和 7z、视频和音频。应用会在格式说明里直接写明，不会假装支持。
+**暂时还不支持：** Word、PowerPoint 和 OpenDocument 文件、LaTeX、RAR 和 7z 压缩包、视频和音频。
 
-2026-11-08 在 Chromium 158、Firefox 159 和 WebKit 引擎上测试过（各 22 项转换，全部通过）。Mac 或 iPhone 上的 Safari 还没有测试。详情见：[docs/TESTING.md](docs/TESTING.md)。
+2026-12-28 在 Chromium 159、Firefox 161 和 WebKit 引擎 27.2 上测试过（各 36 项转换，全部通过）。Mac 或 iPhone 上的 Safari 还没有测试。详情见：[docs/TESTING.md](docs/TESTING.md)。
 
 ## 服务器能看到什么
 
 - 应用自身的文件（HTML、脚本、字体）。所有请求都是同源的；页面不会从任何其他网站加载内容。
 - 如果你用 HOP ID 登录：你的 HOP ID 号码、名字和邮箱，以及一个会话 Cookie。退出登录，或被账户中心登出时，会话会被删除。
-- 永远看不到文件、文件名或转换结果。
+- 永远看不到文件、文件名或转换结果，唯一的例外是你自己用“保存到 PixelHop”发送的那个文件（仅在该功能已开启且你已登录时）：它只在发送期间留在内存里，以你的名义签名后转交给 PixelHop，随后就不再保留。FileHop 从不把它写入磁盘或日志。（发给 PixelHop 的请求行里有文件名，因为文件名是签名路径的一部分；发给 FileHop 自己的请求把文件名放在请求头里，不在地址里。）
+- 在 `/send`（文件从一台设备直接传到另一台）：一个短时间有效的六位数房间代码、两台设备连接时几秒钟内的会话描述，以及它们的 IP 地址。之后两台设备直接通信，不再经过服务器；文件本身、文件名和大小都不会到达服务器。文件在两个浏览器之间加密传输，FileHop 不会扫描它。可以发送最大 2 GB 的文件，登录后为 4 GB。
 
 页面以跨源隔离方式运行（`Cross-Origin-Embedder-Policy: require-corp`），并使用严格的内容安全策略：没有内联脚本，没有 `eval`，没有第三方主机。
 
@@ -85,15 +87,15 @@ npm run local        # http://localhost:8095，Go 服务器 + 运行在 :8097 �
 
 ## 常见问题
 
-**我的文件会被发送到别处吗？** 不会。转换进行时，打开浏览器开发者工具里的“网络”面板看看：里面是空的。
+**我的文件会被发送到别处吗？** 不会。转换进行时，打开浏览器开发者工具里的“网络”面板看看：只有从本站加载的应用部件，没有任何文件发出去。只有“保存到 PixelHop”和“发送到另一台设备”会传送文件，而且只在你使用它们时。
 
-**需要注册账户吗？** 不需要。不登录也能用全部功能。目前 HOP ID 只是多了一个账户菜单；同步预设以后才会推出。
+**需要注册账户吗？** 不需要。不登录也能使用所有转换。HOP ID 会多出一个控制台，可发送的文件从 2 GB 提高到 4 GB，并在已开启的地方提供“保存到 PixelHop”。
 
-**文件最大能多大？** 取决于浏览器内存能承受多少。FileHop 会在任务开始前估算所需内存，如果文件对这台设备来说太大，会提前告诉你。每批最多 50 个文件。
+**文件最大能多大？** 取决于浏览器内存能承受多少。FileHop 会在转换开始前估算所需内存。如果文件太大，卡片会说明这种转换在这个浏览器里最大支持多大的文件。校验值可以计算任意大小的文件。一个列表最多放 50 个文件。
 
 **为什么我的电脑上没有 AVIF？** 你的浏览器写不出 AVIF。FileHop 只提供它真正能生成的格式。
 
-**处理来路不明的文件安全吗？** FileHop 把每个文件都当作有敌意的：压缩包会在解压前先测量（zip 炸弹和 `../` 路径会被拒绝），SVG 通过一个从不执行脚本的图片元素来绘制，PDF 用 pdf.js 读取，它不会运行文档里的 JavaScript。
+**处理来路不明的文件安全吗？** FileHop 把每个文件都当作有敌意的：压缩包会在解压前或解压过程中测量（zip 炸弹和 `../` 路径会被拒绝），SVG 通过一个从不执行脚本的图片元素来绘制，PDF 用 pdf.js 读取，它不会运行文档里的 JavaScript。
 
 ## 内部原理
 
@@ -115,10 +117,11 @@ internal/db          SQLite: accounts, sessions, handled event ids (no files)
 internal/hop         HOP App Protocol v1, the same as NoteHop's
 ```
 
-- **类型由字节决定。** 先看文件头的魔数，其次才看扩展名。一个被改名为 `.txt` 的 JPEG 照样能打开，卡片上会显示“名称 ≠ 内容”。
+- **类型由字节决定。** 先看文件头的魔数，其次才看扩展名。一个被改名为 `.txt` 的 JPEG 照样能打开，卡片上会显示“类型与文件名不符”。
 - **一个任务，一个 Worker。** 工作池会给页面留一个核心，在手机和内存较小的设备上降到 2 个 Worker，也可以在设置里固定为 1 个。
 - **必要时，Canvas 工作会移到页面上。** SVG 需要一个 `<img>`，而没有 `OffscreenCanvas` 的浏览器（16.4 之前的 Safari）无法在 Worker 里绘图，所以这些任务会占用一个主线程槽位。
-- **运行时不下载任何东西。** 整个引擎都在打包文件里（Worker 部分 gzip 后约 236 KB，页面部分约 45 KB）。
+- **不从其他网站加载任何东西。** 转换部分 gzip 后约 240 KB，页面 72 KB。较大的引擎（PDF、HEIC、JPEG XL）会在第一次有文件需要时从这台服务器加载。
+- **`/send` 是点对点的。** 使用 WebRTC 数据通道，一条有序可靠的通道，16 KB 的消息配合两层背压，在提供保存之前核对 SHA-256，还有一个由双方比对的六位数字（在握手前就已锁定，所以信令服务器无法在看到真实数字后再挑选证书）。可选的环境变量：在 nginx 后面设置 `FILEHOP_TRUST_PROXY=1`，用 `FILEHOP_STUN_URLS` 设置 STUN。没有 TURN：两台设备无法连接时会得到提示。
 - **面向 HOP 家族：** `/hop/health`、`/hop/manifest`、`/hop/stats`、`/hop/users/{sub}` 和 `/hop/events` 响应来自 Imperium 控制面板和账户中心的签名请求。
 
 字体：正文用 Inter，强调短语用 Instrument Serif 斜体，文件名和哈希值用 JetBrains Mono，全部内置在 `web/public/hop-fonts/` 中。语言：`en, zh-CN, de, id, ja, pt-BR, es, fr, ru`，位于 `web/src/lib/i18n/`；`npm run lint:i18n` 确保它们保持同步。
@@ -136,7 +139,7 @@ FileHop 所需的一切都在公开仓库中：不需要私有仓库、令牌或
 | --- | --- | --- |
 | [HEL.ink](https://github.com/navi-crwn/HEL.ink) (中心，HOP ID) | 可选：增加“使用 HOP ID 登录” | 所有应用的账户与登录 |
 | [Imperium](https://github.com/navi-crwn/Imperium) | 可选 | 整个家族的管理面板；需要中心 |
-| 家族字体与浮动图块 | 无需安装：从 `hel.ink/hop-assets` 加载 | 无法访问 hel.ink 时：使用系统字体，没有浮动图块 |
+| 家族字体与浮动图块 | 无需安装：已包含在 FileHop 中 | 没有 hel.ink 也一样 |
 
 - **安装顺序**：`./install.sh` 会询问 FileHop 是加入你已在运行的 HOP 中心（`--hub existing`），还是和 FileHop 一起安装[中心](https://github.com/navi-crwn/HEL.ink)（`--hub new`）。不再提供单独安装 FileHop 的选项。
 - **最少设置**：`FILEHOP_BASE_URL`; 连接中心时: `FILEHOP_SSO_URL`, `FILEHOP_SSO_CLIENT=filehop`, `FILEHOP_SSO_SECRET`。

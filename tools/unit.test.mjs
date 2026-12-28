@@ -26,11 +26,12 @@ function transpile(rel) {
     .replace(/from '\.\/features'/g, "from './features.mjs'")
     .replace(/from '\.\/types'/g, "from './types.mjs'")
     .replace(/from '\.\/detect'/g, "from './detect.mjs'")
+    .replace(/from '\.\/actions'/g, "from './actions.mjs'")
     .replace(/from '\.\/raw'/g, "from './raw.mjs'");
 }
 
 writeFileSync(join(dir, 'types.mjs'), 'export {};');
-for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts', 'errors.ts']) {
+for (const rel of ['features.ts', 'raw.ts', 'detect.ts', 'actions.ts', 'pages.ts', 'zip.ts', 'errors.ts', 'limits.ts']) {
   writeFileSync(join(dir, rel.replace('.ts', '.mjs')), transpile(rel));
 }
 
@@ -370,6 +371,7 @@ writeFileSync(join(dir, 'queue.mjs'), transpileFrom(new URL('../web/src/lib/stor
   '../core/pool': './pool-stub.mjs',
   '../core/detect': './detect.mjs',
   '../core/actions': './actions.mjs',
+  '../core/limits': './limits.mjs',
   '../core/types': './types.mjs'
 }));
 const { Queue } = await import('file://' + join(dir, 'queue.mjs').replace(/\\/g, '/'));
@@ -384,7 +386,7 @@ writeFileSync(join(dir, 'i18n-stub.mjs'), `
 export const i18n = { t: (key, vars) => (${JSON.stringify(en)}[key] ?? key).replace(/\\{(\\w+)\\}/g, (_, name) => vars?.[name] ?? '') };
 export const actionLabel = (def) => def.labelKey ? i18n.t(def.labelKey) : def.label;
 `);
-writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`;');
+writeFileSync(join(dir, 'format-stub.mjs'), 'export const fmtSize = (n) => `${n} B`; export const fmtLimit = (n) => `${Math.floor(n / 1048576)} MB`;');
 writeFileSync(join(dir, 'pages-stub.mjs'), 'export const looksLikePages = () => true; export const pagesToSpec = () => ""; export const pickedPages = () => new Set();');
 writeFileSync(join(dir, 'thumbs-stub.mjs'), 'export const MAX_THUMBS = 60; export const pdfThumbs = async () => ({ total: 0, urls: [] }); export const dropThumbs = () => {};');
 // the account store (a mutable object the tests flip) and the real Save to PixelHop helpers
@@ -403,6 +405,7 @@ for (const name of ['Icon', 'JobCard', 'Announcement']) {
     .replace("from '../i18n/index.svelte'", "from './i18n-stub.mjs'")
     .replace("from '../core/actions'", "from './actions.mjs'")
     .replace("from '../core/errors'", "from './errors.mjs'")
+    .replace("from '../core/limits'", "from './limits.mjs'")
     .replace("from '../util/format'", "from './format-stub.mjs'")
     .replace("from '../core/pages'", "from './pages-stub.mjs'")
     .replace("from '../core/thumbs'", "from './thumbs-stub.mjs'")
@@ -1337,6 +1340,39 @@ test('a converter that runs out of memory says so instead of "could not convert"
     assert.equal(info.detail, msg, 'the original text stays under technical details');
   }
   assert.equal(errors.errorInfo('something odd happened', 'image').key, 'err.generic');
+});
+
+test('a file that is too large is refused before anything starts, and the card says up to which size it works', async () => {
+  const limits = await import(pathToFileURL(join(dir, 'limits.mjs')).href);
+  const memory = (gb) => Object.defineProperty(globalThis.navigator, 'deviceMemory', { value: gb, configurable: true });
+  const MB = 1024 * 1024;
+  const card = (job) => render(JobCard, { props: { job, pdfCount: 0, onAction() {}, onOpt() {}, onRun() {}, onCancel() {}, onRemove() {}, onDownload() {} } }).body;
+  try {
+    memory(undefined);
+    const { pool, q, jobs: [job] } = await queueWith(['big.pdf']);
+    const at = (action) => Math.floor(limits.largestFile(action, job.det) / MB);
+    assert.equal(at('pdf:png'), 169);
+    assert.equal(at('archive:gz'), 696, 'a file packed as it is needs less memory');
+    assert.equal(at('hash:sha256'), Infinity, 'a checksum works for any size');
+
+    job.action = 'pdf:png';
+    job.size = limits.largestFile('pdf:png', job.det) + 1;
+    assert.ok(card(job).includes('up to about 169 MB'), 'said as soon as the target is picked');
+    await q.runOne(job);
+    assert.equal(pool.calls.length, 0, 'nothing was started');
+    assert.equal(job.status, 'error');
+    const info = errors.errorInfo(job.error, 'pdf');
+    assert.equal(info.key, 'err.file_too_large');
+    assert.equal(card(job).split('up to about 169 MB').length, 2, 'said once on a refused card');
+
+    memory(8);
+    assert.ok(!card({ ...job, status: 'queued', error: undefined }).includes('too large'), 'more memory takes the same file');
+    job.size = limits.largestFile('pdf:png', job.det);
+    void q.runOne(job);
+    assert.equal(pool.calls.length, 1, 'a file of exactly the limit starts');
+    memory(32);
+    assert.equal(limits.largestFile('archive:zip', job.det), 0xffffffff, 'a ZIP ends at 4 GB whatever the memory');
+  } finally { memory(undefined); }
 });
 
 test('a broken PDF and an Office file get plain sentences, and the mismatch badge explains itself', async () => {

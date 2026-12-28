@@ -4,11 +4,12 @@
   import { i18n, actionLabel } from '../i18n/index.svelte';
   import { cardTargets, anyFileTargets, actionDef, isHash, hasTarget, NOT_OPENED } from '../core/actions';
   import type { Job } from '../core/types';
-  import { fmtSize } from '../util/format';
+  import { fmtSize, fmtLimit } from '../util/format';
   import { looksLikePages, pagesToSpec, pickedPages } from '../core/pages';
   import { pdfThumbs, dropThumbs, MAX_THUMBS, type ThumbSet } from '../core/thumbs';
   import { account } from '../account.svelte';
   import { errorInfo } from '../core/errors';
+  import { largestFile } from '../core/limits';
   import { canSaveToPixelHop, saveToPixelHop, saveErrorKey } from '../core/pixelhop';
 
   interface Props {
@@ -94,7 +95,10 @@
 
   // never a raw code or a library's own sentence: see core/errors.ts
   const err = $derived(errorInfo(job.error, job.det.category, job.name));
-  const errText = $derived(err.key ? i18n.t(err.key, err.vars) : '');
+  const tooLarge = (largest: number) => i18n.t('err.file_too_large', { size: fmtLimit(largest) });
+  const errText = $derived(err.largest ? tooLarge(err.largest) : err.key ? i18n.t(err.key, err.vars) : '');
+  // said on the card as soon as the target is picked, before anything starts
+  const largest = $derived(largestFile(job.action, job.det));
 
   // a protected PDF that only has to be read opens with its password
   const askPassword = $derived(!!onPassword && job.status === 'error' && (err.key === 'err.pdf_password' || err.key === 'err.pdf_password_wrong'));
@@ -246,6 +250,10 @@
         <p class="muted small target-hint choose-hint">{i18n.t(pdfCount > 1 ? 'job.choose_pdf_many' : 'job.choose_pdf')}</p>
       {:else if job.action === 'pdf:merge' && !absorbed}
         <p class="muted small target-hint">{i18n.t('job.merge_here')}</p>
+      {/if}
+
+      {#if job.status === 'queued' && job.size > largest}
+        <p class="err too-large"><Icon name="alert" size={15} /><span>{tooLarge(largest)}</span></p>
       {/if}
 
       {#if NOT_OPENED.has(job.det.ext)}

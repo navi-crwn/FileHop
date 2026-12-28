@@ -1,6 +1,7 @@
 import { unzipSync, zipSync, Gunzip, Gzip, Zip, ZipDeflate } from 'fflate';
 import type { JobResult } from '../types';
 import { baseName } from '../detect';
+import { ZIP_MAX } from '../limits';
 import { throwIfAborted, type RunCtx } from '../run';
 import {
   assertSafeName, zipDeclaredSize, checkLimits, checkActual, readTar, verifyZipEntries, crc32,
@@ -113,9 +114,6 @@ async function zipOne(name: string, fill: (put: (piece: Uint8Array) => void) => 
   return new Blob(parts, { type: 'application/zip' });
 }
 
-// a ZIP entry states its size in 32 bits; the ZIP64 form for more is not written here
-const ZIP_MAX = 0xffffffff;
-
 /** Run something that may throw ArchiveLimitError, mapping it to an i18n key. */
 function mapArchiveError(e: unknown): never {
   const msg = (e as Error)?.message ?? '';
@@ -180,7 +178,7 @@ export async function runArchive(ctx: RunCtx): Promise<JobResult> {
         const buf = new Uint8Array(await file.arrayBuffer());
         blob = await zipOne(gunzippedName(file.name), put => { gunzip(buf, put); });
       } else {
-        if (file.size > ZIP_MAX) throw new Error('out_of_memory');
+        if (file.size > ZIP_MAX) throw new Error(`file_too_large:${ZIP_MAX}`);
         blob = await zipOne(file.name, put => eachPiece(c, put));
       }
       return { blob, name: `${stem}.zip`, size: blob.size, saving: 0 };

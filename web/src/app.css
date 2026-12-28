@@ -521,6 +521,7 @@ main { flex: 1; width: 100%; }
 .privacy-card { scroll-margin-top: 84px; padding: 24px; border-radius: var(--radius); border: 1px solid color-mix(in oklab, var(--green) 28%, var(--line)); background: linear-gradient(180deg, color-mix(in oklab, var(--green) 7%, var(--panel)), var(--panel)); }
 .privacy-card h2 { font-size: 22px; margin-bottom: 8px; }
 .privacy-card p { margin: 0 0 14px; color: var(--muted); max-width: 46em; }
+.privacy-card .tbtn { height: auto; min-height: var(--hop-ctl-h); white-space: normal; }
 .counter { display: inline-flex; align-items: center; gap: 8px; font: 600 13px var(--mono); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel); }
 .counter b { color: var(--green); }
 
@@ -821,6 +822,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 2px solid var(--a
 
 /* formats: one bento, a small scene in each box that runs only while it is on screen */
 .fmt { position: relative; display: flex; flex-direction: column; }
+/* the shared 140 px cap is for a drawing inside a box; here the whole box is the scene, so its text would be cut */
+.fmts > .fmt[data-scene] { max-height: none; }
 .fmt .sc { margin-top: auto; padding-top: 14px; display: flex; align-items: center; gap: 8px; min-height: 44px; font: 600 11px var(--mono); color: var(--muted); }
 .sc i { font-style: normal; padding: 4px 8px; border: 1px solid var(--line-2, var(--line)); border-radius: 8px; background: var(--soft, rgb(127 127 127 / .08)); }
 .sc { --ease: cubic-bezier(.23, 1, .32, 1); }
