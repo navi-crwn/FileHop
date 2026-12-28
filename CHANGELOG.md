@@ -4,6 +4,10 @@ What changed in FileHop, written for the people who use it. The format follows [
 
 ## [Unreleased]
 
+### Changed
+
+- **Send and signing out, limits.** The limits against abuse (new codes, wrong codes and connections on Send, and sign-outs) now treat a home with IPv6 as one address, the way a home with IPv4 already was. Two people in the same home can still send files to each other. An answer that refuses a request also says after how many seconds to try again, and a page that connected to Send too often now says "Too many tries. Wait a minute" instead of "Lost the connection". Reason: with IPv6 one home has countless addresses, so a limit per address did not limit anything.
+
 ### Fixed
 
 - **Send, transfers that stopped halfway.** A transfer to a fast device could stop for good after about 16 MB, with both screens still showing it as running. It happened when the receiving device stored a lot at once and did not report it, so the sending device kept waiting. The receiving device now always reports what it has stored. Reason: both devices were waiting for each other.

@@ -36,11 +36,18 @@ func (a *App) hopRoutes(m *http.ServeMux) {
 }
 
 // hop checks the signature before anything else runs: 404 not_configured
-// while sign-in is off, 401 for a bad, stale or replayed signature.
+// while sign-in is off, 401 for a bad, stale or replayed signature, 429 past the limits in limits.go. An
+// address that keeps sending bad signatures is refused before its body is read; the calls of the hub and
+// Imperium come from other addresses and are counted per app, so nobody else can use up their room.
 func (a *App) hop(fn hopHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.cfg.SSOEnabled() {
 			hopFail(w, http.StatusNotFound, "not_configured", "single sign-on is not configured on this server")
+			return
+		}
+		from := "hb" + a.limitKey(r)
+		if !a.within(w, from, hopBadPerMin, time.Minute) {
+			hopFail(w, http.StatusTooManyRequests, "rate_limited", "too many refused calls from this address")
 			return
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, hopMaxBody))
@@ -55,6 +62,11 @@ func (a *App) hop(fn hopHandler) http.HandlerFunc {
 		}
 		if err := a.nonces.Verify(r, body, app, []string{a.cfg.SSOSecret}, hop.MaxAge); err != nil {
 			hopFail(w, http.StatusUnauthorized, err.Error(), "the request signature was refused")
+			return
+		}
+		a.send.release(from) // a valid call is not a refused one
+		if !a.within(w, "ha"+app, hopCallsPerMn, time.Minute) {
+			hopFail(w, http.StatusTooManyRequests, "rate_limited", "too many calls in a minute")
 			return
 		}
 		fn(w, r, body)

@@ -296,6 +296,10 @@ func (a *App) apiMe(w http.ResponseWriter, r *http.Request) {
 // apiLogout ends only this app's session (the hub's chained logout is the
 // normal way out; this is for a stale cookie or a hub that is down).
 func (a *App) apiLogout(w http.ResponseWriter, r *http.Request) {
+	if !a.within(w, "lo"+a.limitKey(r), logoutPerMin, time.Minute) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate_limited"})
+		return
+	}
 	a.endSession(w, r)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
