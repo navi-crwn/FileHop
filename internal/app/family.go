@@ -86,6 +86,21 @@ func (a *App) hubApps() []hubApp {
 	return c.apps
 }
 
+// hubAppsNow is hubApps for a question that cannot wait for the next page: when nothing was read yet, it asks
+// the hub now, at most once per famRegRetry.
+func (a *App) hubAppsNow() []hubApp {
+	c := &a.famReg
+	c.mu.Lock()
+	now := time.Now()
+	ask := now.After(c.freshUntil) && now.After(c.retryAfter) && c.apps == nil && !c.busy
+	c.busy = c.busy || ask
+	c.mu.Unlock()
+	if ask {
+		a.refreshHubApps(a.regTrip())
+	}
+	return a.hubApps()
+}
+
 // setHubApps stores a registry answer (the refresh, and tests).
 func (a *App) setHubApps(apps []hubApp) {
 	c := &a.famReg

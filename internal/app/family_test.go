@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/navi-crwn/FileHop/internal/db"
 	"github.com/navi-crwn/FileHop/web"
@@ -150,5 +152,69 @@ func TestFamilyRegistryIsSignedAsFileHop(t *testing.T) {
 	}
 	if len(apps) != 1 || apps[0].Slug != "linkhop" || apps[0].URL != "https://l.example" {
 		t.Errorf("apps = %+v", apps)
+	}
+}
+
+// Signing out goes on to the hub, an app of the family or FileHop itself, and to nobody else: a neighbour under
+// the same ending (co.uk) or on the same host with another port is a stranger.
+func TestSignOutFollowsOnlyTheFamily(t *testing.T) {
+	a, srv := builtHubApp(t, true, []hubApp{
+		{Slug: "notehop", URL: "https://notes.example.co.uk", Status: "active"},
+		{Slug: "payhop", URL: "https://pay.elsewhere.org/", Status: "paused", Hidden: true},
+	})
+	a.cfg.SSOURL, a.cfg.BaseURL = "https://hub.example.co.uk", "https://files.example.co.uk"
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	goes := func(next string) string {
+		return mustGet(t, c, srv.URL+"/auth/sso/logout?next="+url.QueryEscape(next)).Header.Get("Location")
+	}
+	for _, next := range []string{
+		"https://hub.example.co.uk/logout/done",
+		"https://HUB.example.co.uk:443/",
+		"https://example.co.uk/", // the hub's public home, one step above it
+		"https://notes.example.co.uk/auth/sso/logout?next=https%3A%2F%2Fexample.co.uk%2F",
+		"https://pay.elsewhere.org/auth/sso/logout", // also an app that is hidden or paused has a session to end
+		"https://files.example.co.uk/",
+	} {
+		if got := goes(next); got != next {
+			t.Errorf("next=%s went to %s", next, got)
+		}
+	}
+	for _, next := range []string{
+		"https://evil.co.uk/x", "https://co.uk/", "https://other.example.co.uk/", "https://a.notes.example.co.uk/", "https://hub.example.co.uk.evil.org/",
+		"http://hub.example.co.uk/", "https://hub.example.co.uk:8443/", "https://me@hub.example.co.uk/", "https://hub.example.co.uk@evil.co.uk/",
+		`https://evil.co.uk\@hub.example.co.uk/`, "//hub.example.co.uk/", "https:hub.example.co.uk", "javascript:alert(1)", "/send", "",
+	} {
+		if got := goes(next); got != "/" {
+			t.Errorf("next=%s went to %s", next, got)
+		}
+	}
+	// a hub on this computer: the port tells the apps apart
+	a.cfg.SSOURL = "http://localhost:8000"
+	a.setHubApps([]hubApp{{Slug: "notehop", URL: "http://localhost:8097"}})
+	if got := goes("http://localhost:8097/auth/sso/logout"); got != "http://localhost:8097/auth/sso/logout" {
+		t.Errorf("app next to the hub: %s", got)
+	}
+	if got := goes("http://localhost:9999/"); got != "/" {
+		t.Errorf("another program on this computer: %s", got)
+	}
+	a.cfg.SSOURL = "http://192.0.2.5:8000" // nothing is above a number
+	if got := goes("http://0.2.5:8000/"); got != "/" {
+		t.Errorf("part of the hub's number: %s", got)
+	}
+}
+
+// Right after a start the list may not be here yet. The next app's sign-out must not be skipped for that.
+func TestSignOutReadsTheFamilyWhenItIsNotKnownYet(t *testing.T) {
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"slug":"notehop","url":"https://notes.example.org","status":"active"}]}`))
+	}))
+	defer hub.Close()
+	a, srv := builtHubApp(t, true, nil)
+	a.cfg.SSOURL = hub.URL
+	a.famReg.apps, a.famReg.freshUntil = nil, time.Time{}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	next := "https://notes.example.org/auth/sso/logout"
+	if got := mustGet(t, c, srv.URL+"/auth/sso/logout?next="+url.QueryEscape(next)).Header.Get("Location"); got != next {
+		t.Errorf("went to %s", got)
 	}
 }
