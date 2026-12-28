@@ -361,6 +361,7 @@
   "note.chars": "Caracteres: {n}",
   "note.sheets": "Hojas: {n}",
   "note.files": "Archivos: {n}",
+  "note.left_out": "Omitidos porque FileHop no puede copiarlos (por ejemplo, un enlace a un archivo que no está dentro): {n}",
   "note.encoding": "Texto leído como {name}",
   "note.unreadable": "Caracteres ilegibles, mostrados como �: {n}",
   "licenses.lgpl": "libheif, que lee HEIC, tiene licencia LGPL-3.0. Es un archivo aparte junto a la página, sin modificar, así que se puede sustituir. HEIC solo se lee, nunca se escribe.",
