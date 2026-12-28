@@ -21,6 +21,7 @@ export type { Route };
 
 const params = new URLSearchParams(location.search);
 // 'opfs' or 'blob' force a save tier (used by the browser tests); the default tries the save dialog first.
+const PAUSE_MS = 20_000; // how long a connection may be interrupted before it counts as lost
 const STORE_MODE = params.get('store') ?? 'auto';
 // This page's name for the files it receives into the private file system. The page holds a Web Lock under
 // it for as long as it is open, so the receiving worker can tell its files from leftovers of closed pages.
@@ -76,6 +77,7 @@ export class Session {
   private early: RTCIceCandidateInit[] = [];
   private timer = 0;
   private verifyTimer = 0;
+  private pauseTimer = 0;
   private revealTimer = 0;
   private revealAnswers = 0;
   private nonce = '';
@@ -210,8 +212,12 @@ export class Session {
       pc.ondatachannel = (e) => this.channel(e.channel);
       pc.onconnectionstatechange = () => {
         this.note('pc:' + pc.connectionState);
-        if (pc.connectionState === 'failed') this.fail('no_direct');
-        if (pc.connectionState === 'disconnected' || pc.connectionState === 'closed') this.dropped();
+        clearTimeout(this.pauseTimer);
+        const was = this.dc?.readyState === 'open'; // the two were connected before
+        if (pc.connectionState === 'failed') was ? this.dropped() : this.fail('no_direct');
+        else if (pc.connectionState === 'closed') this.dropped();
+        // a device that sleeps for a moment or changes its network can come back: only "failed" is final
+        else if (pc.connectionState === 'disconnected') this.pauseTimer = window.setTimeout(() => this.dropped(), PAUSE_MS);
       };
       this.timer = window.setTimeout(() => { if (!this.dc || this.dc.readyState !== 'open') this.fail('no_direct'); }, CONNECT_MS);
       this.sig({ k: 'commit', h: this.myCommit });
@@ -345,6 +351,7 @@ export class Session {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.verifyTimer);
+    clearTimeout(this.pauseTimer);
     clearInterval(this.revealTimer);
     this.wake?.();
     if (this.incoming) this.abortIncoming('cancelled'); // tells the worker to clean up, then ends it
@@ -360,6 +367,7 @@ export class Session {
     this.closed = true;
     clearTimeout(this.timer);
     clearTimeout(this.verifyTimer);
+    clearTimeout(this.pauseTimer);
     clearInterval(this.revealTimer);
     this.wake?.();
     const pc = this.pc;
@@ -432,7 +440,7 @@ export class Session {
         this.cancelled.add(m.id);
         this.waiters.get('ack:' + m.id)?.(m);
         this.wake?.();
-        if (this.incoming?.id === m.id) this.abortIncoming('cancelled_by_peer');
+        if (this.incoming?.id === m.id) this.abortIncoming(m.why === 'unreadable' ? 'unreadable_by_peer' : 'cancelled_by_peer');
         else this.h.offerGone?.(m.id); // a card still waiting for its Accept goes away
         break;
       case 'end': this.finishIncoming(m); break;
@@ -461,6 +469,12 @@ export class Session {
     };
     if (file.size > this.maxBytes) return fail('too_big');
     if (!this.matched || this.dc?.readyState !== 'open') return fail('connection_lost');
+    // The browser reads the file only now, and it may be gone by now (moved, deleted, changed, or a folder)
+    const read = async (from: number, to: number) => {
+      const b = await file.slice(from, to).arrayBuffer().catch(() => null);
+      return b?.byteLength === Math.min(to, file.size) - from ? new Uint8Array(b) : null;
+    };
+    if (!(await read(0, 1))) return fail('unreadable'); // before the other person is asked
     const answer = new Promise<Json>((res) => this.waiters.set(id, res));
     this.say({ t: 'offer', id, name, size: file.size, mime: file.type, ...(opts.group ?? {}) });
     const a = await answer;
@@ -470,7 +484,7 @@ export class Session {
     const dc = this.dc!;
     const hasher = await createSHA256();
     const t0 = performance.now();
-    let sent = 0, lastUi = 0;
+    let sent = 0, lastUi = 0, unreadable = false;
     this.acked.set(id, 0);
     this.waiters.set('ack:' + id, (m) => { if (m.t === 'ack') this.acked.set(id, +(m.n as number)); this.wake?.(); });
     const report = () => {
@@ -483,7 +497,8 @@ export class Session {
     const stop = () => this.cancelled.has(id) || dc.readyState !== 'open' || this.closed;
 
     for (let off = 0; off < file.size && !stop(); off += READ) {
-      const block = new Uint8Array(await file.slice(off, Math.min(file.size, off + READ)).arrayBuffer());
+      const block = await read(off, off + READ);
+      if (!block) { unreadable = true; break; }
       hasher.update(block);
       for (let i = 0; i < block.length && !stop(); i += CHUNK) {
         // Backpressure: the channel's own queue, then how much the receiver has written to disk.
@@ -501,6 +516,10 @@ export class Session {
     const sha = hasher.digest('hex');
     if (stop()) {
       return fail(this.cancelled.has(id) ? 'cancelled' : 'connection_lost', { sha256: sha, ms: performance.now() - t0 });
+    }
+    if (unreadable) {
+      this.say({ t: 'cancel', id, why: 'unreadable' }); // an older version reads this as a cancel
+      return fail('unreadable', { ms: performance.now() - t0 });
     }
     const fin = new Promise<Json>((res) => this.waiters.set(id, res));
     this.say({ t: 'end', id, size: file.size, sha256: sha });

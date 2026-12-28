@@ -125,7 +125,12 @@
     const input = e.currentTarget as HTMLInputElement;
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (!files.length) return;
+    add(files);
+  }
+  /** Files dropped or pasted anywhere on this page; false while no device is connected to take them. */
+  export function add(files: File[]): boolean {
+    if (phase !== 'ready') return false;
+    if (!files.length) return true;
     const key = ++groupSeq;
     const total = files.reduce((s, f) => s + f.size, 0);
     files.forEach((f, i) => {
@@ -136,6 +141,7 @@
       rows[id] = { id, dir: 'out', name: sanitizeFileName(f.name, t('send.default_name')), size: f.size, done: 0, bytesPerSec: 0, state: 'queued', group };
     });
     void pump();
+    return true;
   }
   async function pump() {
     if (pumping) return;
@@ -246,7 +252,7 @@
 
   const reasonText = (r: string | undefined) => {
     const alias: Record<string, string> = { cancelled_by_peer: 'cancelled', storage_full: 'storage', declined_all: 'declined' };
-    const known = ['too_big', 'hash_mismatch', 'size_mismatch', 'cancelled', 'declined', 'busy', 'storage', 'too_big_for_memory', 'connection_lost', 'group_too_big'];
+    const known = ['too_big', 'hash_mismatch', 'size_mismatch', 'cancelled', 'declined', 'busy', 'storage', 'too_big_for_memory', 'connection_lost', 'group_too_big', 'unreadable', 'unreadable_by_peer'];
     const k = alias[r ?? ''] ?? r ?? '';
     return t('send.why_' + (known.includes(k) ? k : 'other'));
   };

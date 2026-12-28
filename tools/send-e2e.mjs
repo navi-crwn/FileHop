@@ -15,9 +15,10 @@
 // before both pressed Match closes the connection), forged (an offer above the sender's limit is
 // refused, a hostile name is cleaned), nomatch, rooms (unknown code, third device), multi (three files
 // in a row, every Save intact), abandoned (the code of a device that left, an empty room, a new #code in
-// the same tab), slowcreator (no code on screen before its device is in the room).
+// the same tab), slowcreator (no code on screen before its device is in the room), gone (a file deleted
+// before it is sent), drop (files dropped or pasted on the page), pause (one browser frozen for 9 s, then for good).
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, readFileSync, mkdirSync, statSync, writeFileSync, createWriteStream, existsSync } from 'node:fs';
+import { createReadStream, readFileSync, mkdirSync, statSync, writeFileSync, createWriteStream, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -48,12 +49,13 @@ function makeFile(name, mib) {
   return new Promise((res) => ws.end(() => res(p)));
 }
 
-const launch = () => chromium.launch({
+const launchOptions = {
   executablePath: process.env.CHROME || undefined,
   channel: arg('channel', undefined),
   headless: true,
   args: ['--no-sandbox', '--disable-features=WebRtcHideLocalIpsWithMdns']
-});
+};
+const launch = () => chromium.launch(launchOptions);
 
 // Rooms are limited to 10 per hour per visitor address. The test server runs with
 // FILEHOP_TRUST_PROXY=1 and every device presents its own address, like visitors behind a proxy.
@@ -585,6 +587,91 @@ const scenarios = {
     const sas = await Promise.all([A, B].map((d) => d.page.textContent('#sas').catch(() => '')));
     check('a new code opened in the same tab joins the new room', sas[0] && sas[0] === sas[1], `A ${sas[0]} B ${sas[1]}`);
     await Promise.all([A, B].map((d) => d.ctx.close()));
+  },
+
+  /** a file that is gone by the time it is sent ends on both sides, and the next one goes on */
+  async gone(b) {
+    const p = await pair(b);
+    const files = [];
+    for (const [name, mib] of [['gone.bin', 3], ['later.bin', 3], ['stays.bin', 1]]) { const f = await makeFile(name, mib); files.push(f); }
+    // deleted before it is offered: the other person is not even asked
+    await p.A.page.setInputFiles('#pick', files);
+    rmSync(files[1]);
+    await p.B.page.waitForSelector('.offer');
+    rmSync(files[0]); // deleted while the other device decides
+    await p.B.page.click('.offer-accept');
+    await p.B.page.waitForSelector('.xfer[data-dir=in][data-state=failed]', { timeout: 15000 }).catch(() => {});
+    const said = (page, dir) => page.$$eval(`.xfer[data-dir=${dir}][data-state=failed] .result`, (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    const inn = await said(p.B.page, 'in');
+    check('a file deleted after the offer: the receiver is told', inn.length === 1 && /other device could not read/.test(inn[0]), inn.join(' | '));
+    await p.B.page.waitForSelector('.offer', { timeout: 15000 }).catch(() => {});
+    const shown = await p.B.page.$$eval('.offer .sname', (l) => l.map((x) => x.textContent));
+    check('a file deleted before its turn is never offered, the next one is', shown.join() === 'stays.bin', shown.join());
+    const outs = await said(p.A.page, 'out');
+    check('the sender reads that the files could not be read', outs.length === 2 && outs.every((x) => /could not be read/.test(x)), outs.join(' | '));
+    if (shown.length) await p.B.page.click('.offer-accept');
+    await p.B.page.waitForSelector('.xfer[data-dir=in][data-state=done]', { timeout: 15000 }).catch(() => {});
+    check('and arrives', (await p.B.page.$$('.xfer[data-dir=in][data-state=done]')).length === 1);
+    await p.close();
+  },
+
+  /** files dropped or pasted on this page go to the other device, never into the list of the converter */
+  async drop(b) {
+    const give = (page, type, name) => page.evaluate(([type, name]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['a,b\n1,2\n'], name, { type: 'text/csv' }));
+      if (type === 'paste') window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      else for (const t of ['dragenter', 'dragover', 'drop']) document.body.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 300, clientY: 300 }));
+    }, [type, name]);
+    const A = await device(b[0]);
+    await A.page.goto(`${base}/send`);
+    await A.page.waitForSelector('#start');
+    await give(A.page, 'drop', 'early.csv');
+    const toast = await A.page.waitForSelector('.toast', { timeout: 5000 }).then((e) => e.textContent(), () => '');
+    check('dropped before two devices are connected: the page says to connect first', /Connect the two devices first/.test(toast), toast.trim());
+    await A.page.goto(`${base}/`);
+    await A.page.waitForTimeout(800);
+    check('and nothing waits in the converter', !(await A.page.textContent('body')).includes('early.csv'));
+    await A.ctx.close();
+    const p = await pair(b);
+    for (const type of ['drop', 'paste']) {
+      await give(p.A.page, type, `by-${type}.csv`);
+      await p.B.page.waitForFunction((n) => document.querySelector('.offer .sname')?.textContent === n, `by-${type}.csv`, { timeout: 8000 }).catch(() => {});
+      const name = await p.B.page.$$eval('.offer .sname', (l) => l.map((x) => x.textContent).join());
+      check(`a file given by ${type} is offered to the other device`, name === `by-${type}.csv`, name);
+      if (name) await p.B.page.click('.offer-accept');
+      await p.B.page.waitForFunction((n) => document.querySelectorAll('.xfer[data-dir=in][data-state=done]').length === n, type === 'drop' ? 1 : 2, { timeout: 8000 }).catch(() => {});
+    }
+    check('both arrive', (await p.B.page.$$('.xfer[data-dir=in][data-state=done]')).length === 2);
+    await p.close();
+  },
+
+  /** a device that sleeps for a few seconds comes back to the same transfer; one that stays away is given up */
+  async pause(b) {
+    const server = await chromium.launchServer(launchOptions);
+    const sleeper = await chromium.connect(server.wsEndpoint());
+    const all = (signal) => process.kill(-server.process().pid, signal); // the browser with all its processes
+    try {
+      const p = await pair([b[0], sleeper]);
+      const f = await makeFile('pause.bin', 200);
+      await p.A.page.setInputFiles('#pick', f);
+      await p.B.page.waitForSelector('.offer');
+      await p.B.page.click('.offer-accept');
+      await p.A.page.waitForSelector('.xfer[data-dir=out][data-state=run]');
+      all('SIGSTOP');
+      await new Promise((r) => setTimeout(r, 9000));
+      all('SIGCONT');
+      await Promise.all([finished(p.A.page, 'out'), finished(p.B.page, 'in')]);
+      check('a device frozen for 9 s in the middle of a file: the file still arrives whole', (await state(p.A.page, 'out')) === 'done' && (await state(p.B.page, 'in')) === 'done',
+        (await p.A.page.textContent('.xfer[data-dir=out]')).replace(/\s+/g, ' ').slice(0, 160));
+      const t = Date.now();
+      all('SIGSTOP');
+      await p.A.page.waitForSelector('#error', { timeout: 60000 }).catch(() => {});
+      const why = await p.A.page.getAttribute('#error', 'data-reason').catch(() => null);
+      check('a device that stays away: the other one says so in the end', why === 'connection_lost', `${why} after ${((Date.now() - t) / 1000).toFixed(0)} s`);
+      all('SIGCONT');
+      await p.close();
+    } finally { await server.kill(); }
   },
 
   async slowcreator(b) {

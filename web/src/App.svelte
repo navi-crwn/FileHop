@@ -96,6 +96,7 @@
   let licensesOpen = $state(false);
   let toast = $state('');
   let dragging = $state(false);
+  let sender = $state<{ add(files: File[]): boolean }>(); // the Send page
   let dragPoint = $state({ x: 0, y: 0 });
   let dragCategory = $state<Category | null>(null);
   let dragExt = $state('');
@@ -316,6 +317,11 @@
 
   async function addFiles(files: File[]) {
     if (!files.length) return;
+    if (sendPage) {
+      // here they go to the other device, never into the list of the converter
+      if (!sender?.add(files)) showToast(i18n.t('send.connect_first'), 6000);
+      return;
+    }
     const wasEmpty = queue.jobs.length === 0;
     let unreadable = 0;
     const added = await queue.add(files, n => (unreadable = n));
@@ -393,7 +399,7 @@
 
   let previewTimer: number | undefined;
   async function previewDrag(dt: DataTransfer | null) {
-    if (!dt) return;
+    if (!dt || sendPage) return; // Send has no formats to choose from
     clearTimeout(previewTimer);
     previewTimer = window.setTimeout(async () => {
       // reading the first item's name is allowed during drag; the bytes are not
@@ -966,7 +972,7 @@
 
     <main id="main" class="shell-main">
       {#if sendPage}
-        {#await import('./lib/send/Send.svelte') then m}<m.default />{/await}
+        {#await import('./lib/send/Send.svelte') then m}<m.default bind:this={sender} />{/await}
       {:else}
       <Announcement />
       <div class="dash-grid">
